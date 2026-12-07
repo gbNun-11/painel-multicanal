@@ -1,6 +1,6 @@
 import "server-only";
 
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 
 import { db } from "@/src/db";
 import {
@@ -12,6 +12,7 @@ import {
   clientAssetsTable,
   policiesTable,
   proposalAssetsTable,
+  proposalsTable,
 } from "@/src/db/schema";
 import { PAGE_ACCESS, requirePageAccess } from "@/src/lib/require-page-access";
 
@@ -32,6 +33,13 @@ export interface Client360Asset {
   description: string | null;
   insured: boolean;
   activePolicyCount: number;
+  latestProposal: {
+    number: string | null;
+    status: string;
+    grossPremium: string | null;
+    startsOn: string | null;
+    endsOn: string | null;
+  } | null;
 }
 
 const ACTIVE_POLICY_STATUSES = new Set(["emitida", "ativa", "vigente"]);
@@ -81,7 +89,7 @@ export const getClient360Assets = async (
 ): Promise<Client360Asset[]> => {
   await requirePageAccess(PAGE_ACCESS.administrative);
 
-  const [assets, policyRows] = await Promise.all([
+  const [assets, policyRows, proposalRows] = await Promise.all([
     db
       .select({
         id: clientAssetsTable.id,
@@ -90,6 +98,7 @@ export const getClient360Assets = async (
         externalReference: clientAssetsTable.externalReference,
         vehicleCategory: assetVehiclesTable.category,
         vehiclePlate: assetVehiclesTable.plate,
+        vehicleModelYear: assetVehiclesTable.modelYear,
         vehicleDescription: assetVehiclesTable.description,
         equipmentType: assetEquipmentTable.equipmentType,
         equipmentMake: assetEquipmentTable.make,
@@ -138,6 +147,22 @@ export const getClient360Assets = async (
         eq(policiesTable.proposalId, proposalAssetsTable.proposalId),
       )
       .where(eq(proposalAssetsTable.clientId, clientId)),
+    db
+      .select({
+        assetId: proposalAssetsTable.assetId,
+        number: proposalsTable.proposalNumber,
+        status: proposalsTable.status,
+        grossPremium: proposalsTable.grossPremium,
+        startsOn: proposalsTable.startsOn,
+        endsOn: proposalsTable.endsOn,
+      })
+      .from(proposalAssetsTable)
+      .innerJoin(
+        proposalsTable,
+        eq(proposalsTable.id, proposalAssetsTable.proposalId),
+      )
+      .where(eq(proposalAssetsTable.clientId, clientId))
+      .orderBy(desc(proposalsTable.createdAt), desc(proposalsTable.id)),
   ]);
 
   const today = currentDateInBrazil();
@@ -157,6 +182,23 @@ export const getClient360Assets = async (
     }
   }
 
+  const latestProposals = new Map<
+    string,
+    NonNullable<Client360Asset["latestProposal"]>
+  >();
+
+  for (const proposal of proposalRows) {
+    if (!latestProposals.has(proposal.assetId)) {
+      latestProposals.set(proposal.assetId, {
+        number: proposal.number,
+        status: proposal.status,
+        grossPremium: proposal.grossPremium,
+        startsOn: proposal.startsOn,
+        endsOn: proposal.endsOn,
+      });
+    }
+  }
+
   return assets.map((asset) => {
     const group = classifyAsset(
       asset.kind,
@@ -164,9 +206,16 @@ export const getClient360Assets = async (
       asset.equipmentType,
     );
 
+    const vehicleDescription = [
+      asset.vehiclePlate ? `Placa ${asset.vehiclePlate}` : null,
+      asset.vehicleModelYear ? `Ano ${asset.vehicleModelYear}` : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+
     const description =
       [
-        asset.vehiclePlate,
+        asset.kind === "VEHICLE" ? vehicleDescription : null,
         asset.vehicleDescription,
         asset.equipmentSerial,
         [asset.equipmentMake, asset.equipmentModel].filter(Boolean).join(" "),
@@ -188,6 +237,7 @@ export const getClient360Assets = async (
       description: description || null,
       insured: activePolicyCount > 0,
       activePolicyCount,
+      latestProposal: latestProposals.get(asset.id) ?? null,
     };
   });
 };
