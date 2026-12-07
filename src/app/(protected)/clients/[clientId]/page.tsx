@@ -19,10 +19,12 @@ import {
   PageTitle,
 } from "@/src/components/ui/page-container";
 import { getClient360 } from "@/src/data/clients/get-client-360";
+import { getClient360Assets } from "@/src/data/clients/get-client-360-assets";
 import { formatDateTime } from "@/src/utils/date-formatters";
 import { formatDocument, formatPhone } from "@/src/utils/formatters";
 import { parsePageSearchParam } from "@/src/utils/search-params";
 
+import ClientAssetSections from "./asset-sections";
 import BackToOrigin from "./back-to-origin";
 
 interface Client360PageProps {
@@ -93,6 +95,7 @@ export default async function Client360Page({
     clientId,
     page,
   });
+  const assets = await getClient360Assets(clientId);
 
   if (page !== pagination.page) {
     redirect(`/clients/${client.id}?page=${pagination.page}`);
@@ -364,6 +367,8 @@ export default async function Client360Page({
             </nav>
           )}
         </section>
+
+        <ClientAssetSections clientId={client.id} assets={assets} />
       </PageContent>
     </PageContainer>
   );
