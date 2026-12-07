@@ -42,10 +42,15 @@ const formatMoney = (value: string | null) =>
 const formatDateOnly = (value: string | null) =>
   value ? value.split("-").reverse().join("/") : null;
 
-const formatStatus = (value: string) =>
-  value
-    .replaceAll("_", " ")
-    .replace(/^./, (first) => first.toUpperCase());
+const formatStatus = (value: string) => {
+  const lower = value.replaceAll("_", " ").toLocaleLowerCase("pt-BR");
+  return lower.charAt(0).toLocaleUpperCase("pt-BR") + lower.slice(1);
+};
+
+const formatSentenceCase = (value: string) => {
+  const lower = value.toLocaleLowerCase("pt-BR");
+  return lower.charAt(0).toLocaleUpperCase("pt-BR") + lower.slice(1);
+};
 
 interface ClientAssetSectionsProps {
   clientId: string;
@@ -60,6 +65,8 @@ export default function ClientAssetSections({
 
   return (
     <div className="mt-4 space-y-4" aria-label="Itens vinculados ao cliente">
+      <h2 className="text-base font-semibold">Itens vinculados ao cliente</h2>
+
       {sections.map(({ group, title, icon: Icon }) => {
         const items = assets.filter((asset) => asset.group === group);
 
@@ -67,11 +74,12 @@ export default function ClientAssetSections({
 
         return (
           <section key={group} className="rounded-lg border bg-card p-5">
-            <div className="flex items-center justify-between gap-3 pb-4">
-              <h2 className="flex items-center gap-2 text-base font-semibold">
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <h3 className="flex items-center gap-2 text-base font-semibold">
                 <Icon className="size-4 text-muted-foreground" />
                 {title}
-              </h2>
+              </h3>
+
               <span className="text-sm text-muted-foreground">
                 {items.length} {items.length === 1 ? "item" : "itens"}
               </span>
@@ -96,13 +104,13 @@ export default function ClientAssetSections({
                     key={asset.id}
                     href={`/clients/${clientId}/assets/${asset.id}`}
                     aria-label={`Ver detalhes de ${asset.name}`}
-                    className="grid gap-x-6 gap-y-4 py-4 transition-colors hover:bg-accent/40 focus-visible:rounded-md focus-visible:outline-2 focus-visible:outline-ring sm:grid-cols-2 xl:grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_minmax(0,1.6fr)_minmax(0,1fr)_1rem] xl:items-center"
+                    className="relative grid gap-4 px-3 py-4 pr-8 text-sm transition-colors hover:bg-accent/40 focus-visible:rounded-md focus-visible:outline-2 focus-visible:outline-ring sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_minmax(0,1fr)_auto] xl:items-center"
                   >
                     <div className="min-w-0 space-y-1">
-                      <p className="text-xs text-muted-foreground">Item</p>
-                      <p className="text-sm font-semibold leading-snug">
-                        {asset.name}
+                      <p className="font-semibold leading-snug">
+                        {formatSentenceCase(asset.name)}
                       </p>
+
                       {asset.description && (
                         <p className="text-xs text-muted-foreground">
                           {asset.description}
@@ -110,23 +118,11 @@ export default function ClientAssetSections({
                       )}
                     </div>
 
-                    <div className="min-w-0 space-y-2">
-                      <p className="text-xs text-muted-foreground">Seguro</p>
-                      <Badge
-                        variant={asset.insured ? "default" : "secondary"}
-                        className="whitespace-normal text-left"
-                      >
-                        {asset.insured
-                          ? "Segurado"
-                          : "Sem apólice vigente"}
-                      </Badge>
-                    </div>
-
-                    <div className="min-w-0 space-y-1">
+                    <div className="min-w-0 space-y-1 xl:text-center">
                       <p className="text-xs text-muted-foreground">
                         Última proposta
                       </p>
-                      <p className="text-sm font-medium">
+                      <p className="font-medium">
                         {proposal
                           ? (proposal.number ?? "Sem número")
                           : "Nenhuma proposta vinculada"}
@@ -138,11 +134,11 @@ export default function ClientAssetSections({
                       )}
                     </div>
 
-                    <div className="min-w-0 space-y-1 sm:text-right">
+                    <div className="min-w-0 space-y-1 xl:text-center">
                       <p className="text-xs text-muted-foreground">
                         Prêmio total
                       </p>
-                      <p className="text-sm font-semibold tabular-nums">
+                      <p className="font-semibold tabular-nums">
                         {formatMoney(proposal?.grossPremium ?? null)}
                       </p>
                       {proposal && (
@@ -152,8 +148,17 @@ export default function ClientAssetSections({
                       )}
                     </div>
 
+                    <div className="flex items-center sm:justify-end xl:justify-self-end">
+                      <Badge
+                        variant={asset.insured ? "default" : "secondary"}
+                        className="whitespace-nowrap"
+                      >
+                        {asset.insured ? "Segurado" : "Sem apólice vigente"}
+                      </Badge>
+                    </div>
+
                     <ChevronRightIcon
-                      className="hidden size-4 text-muted-foreground xl:block"
+                      className="absolute right-2 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
                       aria-hidden="true"
                     />
                   </Link>
