@@ -47,11 +47,6 @@ const formatStatus = (value: string) => {
   return lower.charAt(0).toLocaleUpperCase("pt-BR") + lower.slice(1);
 };
 
-const formatSentenceCase = (value: string) => {
-  const lower = value.toLocaleLowerCase("pt-BR");
-  return lower.charAt(0).toLocaleUpperCase("pt-BR") + lower.slice(1);
-};
-
 interface ClientAssetSectionsProps {
   clientId: string;
   assets: Client360Asset[];
@@ -108,7 +103,7 @@ export default function ClientAssetSections({
                   >
                     <div className="min-w-0 space-y-1">
                       <p className="font-semibold leading-snug">
-                        {formatSentenceCase(asset.name)}
+                        {asset.name}
                       </p>
 
                       {asset.description && (
