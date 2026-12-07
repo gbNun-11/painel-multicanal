@@ -11,6 +11,7 @@ import {
   assetVehiclesTable,
   clientAssetsTable,
   policiesTable,
+  policyEndorsementsTable,
   proposalAssetsTable,
   proposalsTable,
 } from "@/src/db/schema";
@@ -33,6 +34,9 @@ export interface Client360Asset {
   description: string | null;
   insured: boolean;
   activePolicyCount: number;
+  proposalCount: number;
+  policyCount: number;
+  endorsementCount: number;
   latestProposal: {
     number: string | null;
     status: string;
@@ -137,6 +141,7 @@ export const getClient360Assets = async (
       .select({
         assetId: proposalAssetsTable.assetId,
         policyId: policiesTable.id,
+        endorsementId: policyEndorsementsTable.id,
         status: policiesTable.status,
         startsOn: policiesTable.startsOn,
         endsOn: policiesTable.endsOn,
@@ -146,10 +151,15 @@ export const getClient360Assets = async (
         policiesTable,
         eq(policiesTable.proposalId, proposalAssetsTable.proposalId),
       )
+      .leftJoin(
+        policyEndorsementsTable,
+        eq(policyEndorsementsTable.policyId, policiesTable.id),
+      )
       .where(eq(proposalAssetsTable.clientId, clientId)),
     db
       .select({
         assetId: proposalAssetsTable.assetId,
+        proposalId: proposalsTable.id,
         number: proposalsTable.proposalNumber,
         status: proposalsTable.status,
         grossPremium: proposalsTable.grossPremium,
@@ -167,8 +177,25 @@ export const getClient360Assets = async (
 
   const today = currentDateInBrazil();
   const activePolicyIds = new Map<string, Set<string>>();
+  const policyIds = new Map<string, Set<string>>();
+  const endorsementIds = new Map<string, Set<string>>();
+  const proposalIds = new Map<string, Set<string>>();
+
+  const addId = (
+    groupedIds: Map<string, Set<string>>,
+    assetId: string,
+    id: string,
+  ) => {
+    const ids = groupedIds.get(assetId) ?? new Set<string>();
+    ids.add(id);
+    groupedIds.set(assetId, ids);
+  };
 
   for (const policy of policyRows) {
+    addId(policyIds, policy.assetId, policy.policyId);
+    if (policy.endorsementId) {
+      addId(endorsementIds, policy.assetId, policy.endorsementId);
+    }
     if (
       ACTIVE_POLICY_STATUSES.has(policy.status.toLowerCase()) &&
       policy.startsOn &&
@@ -176,9 +203,7 @@ export const getClient360Assets = async (
       policy.startsOn <= today &&
       policy.endsOn >= today
     ) {
-      const ids = activePolicyIds.get(policy.assetId) ?? new Set<string>();
-      ids.add(policy.policyId);
-      activePolicyIds.set(policy.assetId, ids);
+      addId(activePolicyIds, policy.assetId, policy.policyId);
     }
   }
 
@@ -188,6 +213,7 @@ export const getClient360Assets = async (
   >();
 
   for (const proposal of proposalRows) {
+    addId(proposalIds, proposal.assetId, proposal.proposalId);
     if (!latestProposals.has(proposal.assetId)) {
       latestProposals.set(proposal.assetId, {
         number: proposal.number,
@@ -237,6 +263,9 @@ export const getClient360Assets = async (
       description: description || null,
       insured: activePolicyCount > 0,
       activePolicyCount,
+      proposalCount: proposalIds.get(asset.id)?.size ?? 0,
+      policyCount: policyIds.get(asset.id)?.size ?? 0,
+      endorsementCount: endorsementIds.get(asset.id)?.size ?? 0,
       latestProposal: latestProposals.get(asset.id) ?? null,
     };
   });

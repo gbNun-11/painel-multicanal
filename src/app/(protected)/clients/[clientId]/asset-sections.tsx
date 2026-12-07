@@ -101,16 +101,38 @@ export default function ClientAssetSections({
                     aria-label={`Ver detalhes de ${asset.name}`}
                     className="relative grid gap-4 px-3 py-4 pr-8 text-sm transition-colors hover:bg-accent/40 focus-visible:rounded-md focus-visible:outline-2 focus-visible:outline-ring sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_minmax(0,1fr)_auto] xl:items-center"
                   >
-                    <div className="min-w-0 space-y-1">
-                      <p className="font-semibold leading-snug">
-                        {asset.name}
-                      </p>
-
-                      {asset.description && (
-                        <p className="text-xs text-muted-foreground">
-                          {asset.description}
+                    <div className="flex min-w-0 flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+                      <div className="min-w-0 space-y-1">
+                        <p className="font-semibold leading-snug">
+                          {asset.name}
                         </p>
-                      )}
+
+                        {asset.description && (
+                          <p className="text-xs text-muted-foreground">
+                            {asset.description}
+                          </p>
+                        )}
+                      </div>
+
+                      <div
+                        className="grid shrink-0 grid-cols-3 gap-3 text-center"
+                        aria-label="Totais vinculados ao item"
+                      >
+                        {[
+                          { label: "Propostas", count: asset.proposalCount },
+                          { label: "Apólices", count: asset.policyCount },
+                          { label: "Endossos", count: asset.endorsementCount },
+                        ].map(({ label, count }) => (
+                          <div key={label} className="space-y-1">
+                            <p className="text-xs text-muted-foreground">
+                              {label}
+                            </p>
+                            <p className="font-semibold tabular-nums">
+                              {count}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
                     </div>
 
                     <div className="min-w-0 space-y-1 xl:text-center">
