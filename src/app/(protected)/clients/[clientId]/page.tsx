@@ -283,7 +283,7 @@ export default async function Client360Page({
                         <div className="text-xs text-muted-foreground">
                           {opportunity.externalSource}
                           {" · "}
-                          {opportunity.productCode}
+                          {present(opportunity.productSubcategory)}
                         </div>
                       </td>
 
