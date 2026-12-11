@@ -8,7 +8,6 @@ import { db } from "@/src/db";
 import {
   clientsTable,
   opportunitiesTable,
-  productCodesTable,
 } from "@/src/db/schema";
 import { adaptPortoOpportunity } from "@/src/integrations/porto/adapter";
 import { getPortoOpportunityExternalId } from "@/src/integrations/porto/identity";
@@ -25,6 +24,7 @@ import {
   sanitizePortoSourcePayload,
 } from "@/src/services/porto/porto-batch";
 import { resolvePortoMultichannelContext } from "@/src/services/porto/resolve-porto-multichannel-context";
+import { PortoProductMappingError, resolveProductCodeId } from "@/src/services/porto/resolve-porto-product-code";
 import { resolveDocument } from "@/src/utils/documents";
 
 export const runtime = "nodejs";
@@ -57,62 +57,6 @@ interface ImportedItem {
   status: ImportItemStatus;
   message: string;
 }
-
-/**
- * Resolve a variação dentro da seguradora E do produto lógico do multicanal.
- * Códigos podem se repetir entre AUTOMOVEL e MOTO.
- * Nunca escolhe uma variação arbitrariamente quando houver ambiguidade.
- */
-const resolveProductCodeId = async (input: {
-  insurerId: string;
-  productId: string;
-  code: string;
-  portoName: string | null;
-}): Promise<string> => {
-  const code = input.code.trim().toUpperCase();
-  if (!code) {
-    throw new Error("Código do produto ausente na oportunidade Porto.");
-  }
-
-  const mappings = await db
-    .select({
-      id: productCodesTable.id,
-      name: productCodesTable.name,
-    })
-    .from(productCodesTable)
-    .where(
-      and(
-        eq(productCodesTable.insurerId, input.insurerId),
-        eq(productCodesTable.productId, input.productId),
-        eq(productCodesTable.code, code),
-        eq(productCodesTable.status, "ativo"),
-      ),
-    );
-
-  if (mappings.length === 0) {
-    throw new Error(`Código ${code} sem variação cadastrada para o produto.`);
-  }
-  if (mappings.length === 1) {
-    return mappings[0].id;
-  }
-
-  const normalizeName = (value: string) =>
-    value.trim().replace(/\s+/g, " ").toLocaleUpperCase("pt-BR");
-  const portoName = input.portoName?.trim();
-  const matches = portoName
-    ? mappings.filter(
-        ({ name }) => normalizeName(name) === normalizeName(portoName),
-      )
-    : [];
-
-  if (matches.length !== 1) {
-    throw new Error(
-      `Código ${code} possui ${mappings.length} variações possíveis; ` +
-        "nome informado pela Porto não identifica uma única variação.",
-    );
-  }
-  return matches[0].id;
-};
 
 export async function POST(request: NextRequest) {
   if (!isAuthorizedPortoJsonPost(request)) {
@@ -325,7 +269,7 @@ export async function POST(request: NextRequest) {
       // A Porto envia o código externo; o UUID vem do nosso catálogo.
       const sourceCode = opportunity.codigoProduto?.trim().toUpperCase();
       if (!sourceCode) {
-        throw new Error("Oportunidade Porto sem código do produto.");
+        throw new PortoProductMappingError("Oportunidade Porto sem código do produto.");
       }
 
       const productCodeId = await resolveProductCodeId({
@@ -378,6 +322,10 @@ export async function POST(request: NextRequest) {
         });
       }
     } catch (error) {
+      if (error instanceof PortoProductMappingError) {
+        results.push({ index, externalId, status: "invalido", message: error.message });
+        continue;
+      }
       const message = error instanceof Error ? error.message : String(error);
       console.error("[PORTO IMPORT DEV] Falha na oportunidade", {
         index: index + 1,

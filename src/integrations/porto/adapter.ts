@@ -1,6 +1,7 @@
 import type { IngestOpportunityInput } from "@/src/services/opportunities/ingest-opportunity";
 
 import type { PortoOpportunity } from "./schema";
+import { sanitizePortoSourcePayload } from "./source-payload";
 
 export interface AdaptPortoOpportunityOptions {
   enterpriseInsurerId: string;
@@ -168,7 +169,7 @@ export const adaptPortoOpportunity = (
       observation: normalizeOptionalText(opportunity.observacoes),
       sourceCreatedAt: parseSourceCreatedAt(opportunity.dataCriacao),
 
-      sourcePayload: opportunity as Record<string, unknown>,
+      sourcePayload: sanitizePortoSourcePayload(opportunity) as Record<string, unknown>,
     },
   };
 };
