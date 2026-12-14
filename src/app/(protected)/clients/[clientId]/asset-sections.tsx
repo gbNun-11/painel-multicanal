@@ -11,10 +11,13 @@ import {
 import Link from "next/link";
 
 import { Badge } from "@/src/components/ui/badge";
+import type { ClientVehicleAssetPage, VehicleAssetGroup } from "@/src/data/clients/get-client-vehicle-assets";
 import type {
   Client360Asset,
   ClientAssetGroup,
 } from "@/src/data/clients/get-client-360-assets";
+
+import VehicleAssetTable from "./vehicle-asset-table";
 
 const sections: Array<{
   group: ClientAssetGroup;
@@ -50,19 +53,35 @@ const formatStatus = (value: string) => {
 interface ClientAssetSectionsProps {
   clientId: string;
   assets: Client360Asset[];
+  vehiclePages: Record<VehicleAssetGroup, ClientVehicleAssetPage>;
 }
 
 export default function ClientAssetSections({
   clientId,
   assets,
+  vehiclePages,
 }: ClientAssetSectionsProps) {
-  if (assets.length === 0) return null;
+  if (assets.length === 0 && !vehiclePages.VEICULOS.items.length && !vehiclePages.MOTOS.items.length) return null;
 
   return (
     <div className="mt-4 space-y-4" aria-label="Itens vinculados ao cliente">
       <h2 className="text-base font-semibold">Itens vinculados ao cliente</h2>
 
       {sections.map(({ group, title, icon: Icon }) => {
+        if (group === "VEICULOS" || group === "MOTOS") {
+          const initialPage = vehiclePages[group];
+          if (!initialPage.items.length) return null;
+          return (
+            <VehicleAssetTable
+              key={`${clientId}:${group}`}
+              clientId={clientId}
+              group={group}
+              title={title}
+              initialPage={initialPage}
+            />
+          );
+        }
+
         const items = assets.filter((asset) => asset.group === group);
 
         if (items.length === 0) return null;

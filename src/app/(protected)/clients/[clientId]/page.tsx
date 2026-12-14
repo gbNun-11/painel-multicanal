@@ -20,6 +20,7 @@ import {
 } from "@/src/components/ui/page-container";
 import { getClient360 } from "@/src/data/clients/get-client-360";
 import { getClient360Assets } from "@/src/data/clients/get-client-360-assets";
+import { getClientVehicleAssets } from "@/src/data/clients/get-client-vehicle-assets";
 import { formatDateTime } from "@/src/utils/date-formatters";
 import { formatDocument, formatPhone } from "@/src/utils/formatters";
 import { parsePageSearchParam } from "@/src/utils/search-params";
@@ -95,11 +96,17 @@ export default async function Client360Page({
     clientId,
     page,
   });
-  const assets = await getClient360Assets(clientId);
+
 
   if (page !== pagination.page) {
     redirect(`/clients/${client.id}?page=${pagination.page}`);
   }
+
+  const [assets, vehicles, motorcycles] = await Promise.all([
+    getClient360Assets(clientId, { includeVehicles: false }),
+    getClientVehicleAssets(clientId, "VEICULOS"),
+    getClientVehicleAssets(clientId, "MOTOS"),
+  ]);
 
   const fullAddress = [
     client.address,
@@ -368,7 +375,11 @@ export default async function Client360Page({
           )}
         </section>
 
-        <ClientAssetSections clientId={client.id} assets={assets} />
+        <ClientAssetSections
+          clientId={client.id}
+          assets={assets}
+          vehiclePages={{ VEICULOS: vehicles, MOTOS: motorcycles }}
+        />
       </PageContent>
     </PageContainer>
   );

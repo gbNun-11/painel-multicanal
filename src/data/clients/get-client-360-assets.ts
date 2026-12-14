@@ -1,6 +1,6 @@
 import "server-only";
 
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
 
 import { db } from "@/src/db";
 import {
@@ -90,8 +90,13 @@ const classifyAsset = (
 
 export const getClient360Assets = async (
   clientId: string,
+  { includeVehicles = true }: { includeVehicles?: boolean } = {},
 ): Promise<Client360Asset[]> => {
   await requirePageAccess(PAGE_ACCESS.administrative);
+
+  const nonVehicleFilter = includeVehicles
+    ? undefined
+    : ne(clientAssetsTable.kind, "VEHICLE");
 
   const [assets, policyRows, proposalRows] = await Promise.all([
     db
@@ -136,7 +141,7 @@ export const getClient360Assets = async (
         assetPetsTable,
         eq(assetPetsTable.assetId, clientAssetsTable.id),
       )
-      .where(eq(clientAssetsTable.clientId, clientId)),
+      .where(and(eq(clientAssetsTable.clientId, clientId), nonVehicleFilter)),
     db
       .select({
         assetId: proposalAssetsTable.assetId,
@@ -148,6 +153,10 @@ export const getClient360Assets = async (
       })
       .from(proposalAssetsTable)
       .innerJoin(
+        clientAssetsTable,
+        eq(clientAssetsTable.id, proposalAssetsTable.assetId),
+      )
+      .innerJoin(
         policiesTable,
         eq(policiesTable.proposalId, proposalAssetsTable.proposalId),
       )
@@ -155,7 +164,7 @@ export const getClient360Assets = async (
         policyEndorsementsTable,
         eq(policyEndorsementsTable.policyId, policiesTable.id),
       )
-      .where(eq(proposalAssetsTable.clientId, clientId)),
+      .where(and(eq(proposalAssetsTable.clientId, clientId), nonVehicleFilter)),
     db
       .select({
         assetId: proposalAssetsTable.assetId,
@@ -168,10 +177,14 @@ export const getClient360Assets = async (
       })
       .from(proposalAssetsTable)
       .innerJoin(
+        clientAssetsTable,
+        eq(clientAssetsTable.id, proposalAssetsTable.assetId),
+      )
+      .innerJoin(
         proposalsTable,
         eq(proposalsTable.id, proposalAssetsTable.proposalId),
       )
-      .where(eq(proposalAssetsTable.clientId, clientId))
+      .where(and(eq(proposalAssetsTable.clientId, clientId), nonVehicleFilter))
       .orderBy(desc(proposalsTable.createdAt), desc(proposalsTable.id)),
   ]);
 
