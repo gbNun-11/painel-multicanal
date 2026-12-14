@@ -28,13 +28,12 @@ const formatStatus = (value: string) =>
 const columns: ColumnDef<DataTableFeatures, OpportunityRow>[] = [
   {
     id: "insurer",
-    header: "Seguradora / Empresa",
+    header: "Seguradora / SUSEP",
     cell: ({ row }) => {
       const opportunity = row.original;
       return (
         <div className="space-y-0.5">
           <div className="font-medium">{opportunity.insurerName}</div>
-          <div className="text-muted-foreground">{opportunity.enterpriseName}</div>
           <div className="text-muted-foreground">SUSEP: {opportunity.susepCode}</div>
         </div>
       );
@@ -42,14 +41,14 @@ const columns: ColumnDef<DataTableFeatures, OpportunityRow>[] = [
   },
   {
     id: "product",
-    header: "Produto / Origem",
+    header: "Produto / Subcategoria",
     cell: ({ row }) => {
       const opportunity = row.original;
       return (
         <div className="space-y-0.5">
           <div className="font-medium">{opportunity.product}</div>
           <div className="text-muted-foreground">
-            {opportunity.externalSource} · {present(opportunity.productSubcategory)}
+            {present(opportunity.productSubcategory)}
           </div>
         </div>
       );
@@ -57,32 +56,38 @@ const columns: ColumnDef<DataTableFeatures, OpportunityRow>[] = [
   },
   {
     accessorKey: "propensity",
-    header: "Propensão",
-    cell: ({ row }) => present(row.original.propensity),
+    header: () => <span className="block text-center">Propensão</span>,
+    cell: ({ row }) => (
+      <div className="text-center">{present(row.original.propensity)}</div>
+    ),
   },
   {
     accessorKey: "distributionStatus",
-    header: "Distribuição",
+    header: () => <span className="block text-center">Distribuição</span>,
     cell: ({ row }) => (
-      <Badge variant="secondary">
-        {formatStatus(row.original.distributionStatus)}
-      </Badge>
+      <div className="flex items-center justify-center">
+        <Badge variant="secondary">
+          {formatStatus(row.original.distributionStatus)}
+        </Badge>
+      </div>
     ),
   },
   {
     accessorKey: "salesStatus",
-    header: "Comercial",
+    header: () => <span className="block text-center">Comercial</span>,
     cell: ({ row }) => (
-      <Badge variant="outline">{formatStatus(row.original.salesStatus)}</Badge>
+      <div className="flex items-center justify-center">
+        <Badge variant="outline">{formatStatus(row.original.salesStatus)}</Badge>
+      </div>
     ),
   },
   {
     id: "salesperson",
-    header: "Responsável",
+    header: () => <span className="block text-center">Responsável</span>,
     cell: ({ row }) => {
       const opportunity = row.original;
       return (
-        <div className="space-y-0.5">
+        <div className="space-y-0.5 text-center">
           <div>{present(opportunity.salespersonName)}</div>
           <div className="text-muted-foreground">
             {opportunity.assignedAt
@@ -95,9 +100,12 @@ const columns: ColumnDef<DataTableFeatures, OpportunityRow>[] = [
   },
   {
     id: "arrival",
-    header: "Chegada",
-    cell: ({ row }) =>
-      formatDateTime(row.original.sourceCreatedAt ?? row.original.createdAt),
+    header: () => <span className="block text-center">Chegada</span>,
+    cell: ({ row }) => (
+      <div className="text-center tabular-nums">
+        {formatDateTime(row.original.sourceCreatedAt ?? row.original.createdAt)}
+      </div>
+    ),
   },
 ];
 
