@@ -57,7 +57,8 @@ export async function getClientTabularAssets(
     WITH ranked_assets AS (
       SELECT a.id,
              CASE
-               WHEN a.kind = 'EQUIPMENT' THEN COALESCE(NULLIF(BTRIM(e.model), ''), a.label)
+               WHEN a.kind = 'EQUIPMENT' AND $2::text = 'PORTATEIS'
+                 THEN COALESCE(NULLIF(BTRIM(e.model), ''), a.label)
                WHEN a.kind = 'BIKE' THEN COALESCE(NULLIF(BTRIM(b.model), ''), a.label)
                ELSE a.label
              END AS name,
