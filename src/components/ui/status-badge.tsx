@@ -1,6 +1,19 @@
 import type { ReactNode } from "react";
 
 import { Badge } from "@/src/components/ui/badge";
+import { type Status, statusLabels } from "@/src/constants/enums";
+
+interface StatusBadgeProps {
+  status: Status;
+}
+
+export function StatusBadge({ status }: StatusBadgeProps) {
+  return (
+    <Badge variant={status === "ativo" ? "default" : "secondary"}>
+      {statusLabels[status]}
+    </Badge>
+  );
+}
 
 const toneClasses = {
   yellow: "border-yellow-100 bg-yellow-100 text-yellow-900 dark:border-yellow-100 dark:bg-yellow-100 dark:text-yellow-900",
@@ -11,12 +24,12 @@ const toneClasses = {
 
 export type StatusBadgeTone = keyof typeof toneClasses;
 
-interface StatusBadgeProps {
+interface ToneStatusBadgeProps {
   tone: StatusBadgeTone;
   children: ReactNode;
 }
 
-export function StatusBadge({ tone, children }: StatusBadgeProps) {
+export function ToneStatusBadge({ tone, children }: ToneStatusBadgeProps) {
   return (
     <Badge variant="outline" className={toneClasses[tone]}>
       {tone !== "neutral" && (

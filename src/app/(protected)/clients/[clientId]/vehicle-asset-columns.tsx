@@ -6,7 +6,7 @@ import Link from "next/link";
 
 import { Checkbox } from "@/src/components/ui/checkbox";
 import type { DataTableFeatures } from "@/src/components/ui/data-table-features";
-import { StatusBadge } from "@/src/components/ui/status-badge";
+import { ToneStatusBadge } from "@/src/components/ui/status-badge";
 import type { ClientVehicleAsset } from "@/src/data/clients/get-client-vehicle-assets";
 
 import { getVehicleStatus } from "./vehicle-status";
@@ -78,7 +78,7 @@ export const createVehicleAssetColumns = (
       );
       return (
         <div className="flex items-center justify-center">
-          <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+          <ToneStatusBadge tone={status.tone}>{status.label}</ToneStatusBadge>
         </div>
       );
     },
