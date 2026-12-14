@@ -41,6 +41,8 @@ interface DataTableProps<TData extends RowData> {
   emptyMessage?: string;
   headerContent?: ReactNode;
   footerContent?: ReactNode;
+  tableClassName?: string;
+  colGroup?: ReactNode;
 }
 
 const shouldIgnoreRowClick = (target: EventTarget | null) => {
@@ -79,6 +81,8 @@ export function DataTable<TData extends RowData>({
   emptyMessage = "Nenhum resultado encontrado.",
   headerContent,
   footerContent,
+  tableClassName,
+  colGroup,
 }: DataTableProps<TData>) {
   const table = useTable({
     features,
@@ -110,7 +114,8 @@ export function DataTable<TData extends RowData>({
         {headerContent != null && (
           <div className="border-b">{headerContent}</div>
         )}
-        <Table>
+        <Table className={tableClassName}>
+          {colGroup}
           <TableHeader className="bg-muted/60 dark:bg-muted/30">
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>

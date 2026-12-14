@@ -106,6 +106,23 @@ export default function ClientAssetTable({
         data={items}
         rowSelection={rowSelection}
         getRowId={(item) => item.id}
+        tableClassName={
+          canEdit ? "table-fixed min-w-[1066px]" : "table-fixed min-w-[1018px]"
+        }
+        colGroup={
+          <colgroup>
+            {canEdit && <col className="w-12" />}
+            <col className="w-[150px]" />
+            {/* The name/model/identification takes all remaining width. */}
+            <col />
+            <col className="w-[150px]" />
+            <col className="w-[190px]" />
+            <col className="w-[90px]" />
+            <col className="w-[90px]" />
+            <col className="w-[100px]" />
+            <col className="w-12" />
+          </colgroup>
+        }
         headerContent={
           <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
             <h3 className="flex items-center gap-2 text-base font-semibold">

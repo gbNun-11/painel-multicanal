@@ -37,7 +37,9 @@ export const createClientAssetColumns = (
       accessorKey: "name",
       header: nameHeader,
       cell: ({ row }) => (
-        <span className="font-medium">{row.original.name}</span>
+        <div className="min-w-0 truncate font-medium" title={row.original.name}>
+          {row.original.name}
+        </div>
       ),
     },
     {
@@ -69,23 +71,23 @@ export const createClientAssetColumns = (
     },
     {
       accessorKey: "proposalCount",
-      header: "Proposta",
+      header: () => <span className="block text-center">Proposta</span>,
       cell: ({ row }) => (
-        <span className="tabular-nums">{row.original.proposalCount}</span>
+        <span className="block text-center tabular-nums">{row.original.proposalCount}</span>
       ),
     },
     {
       accessorKey: "policyCount",
-      header: "Apólice",
+      header: () => <span className="block text-center">Apólice</span>,
       cell: ({ row }) => (
-        <span className="tabular-nums">{row.original.policyCount}</span>
+        <span className="block text-center tabular-nums">{row.original.policyCount}</span>
       ),
     },
     {
       accessorKey: "endorsementCount",
-      header: "Endossos",
+      header: () => <span className="block text-center">Endossos</span>,
       cell: ({ row }) => (
-        <span className="tabular-nums">{row.original.endorsementCount}</span>
+        <span className="block text-center tabular-nums">{row.original.endorsementCount}</span>
       ),
     },
     {
