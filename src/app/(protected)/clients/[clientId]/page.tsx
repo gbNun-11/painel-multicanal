@@ -104,7 +104,7 @@ export default async function Client360Page({
 
   const page = parsePageSearchParam(query.page);
 
-  const { client, opportunities, pagination } = await getClient360({
+  const { client, opportunities, pagination, latestPortoOpportunity } = await getClient360({
     clientId,
     page,
   });
@@ -231,23 +231,28 @@ export default async function Client360Page({
             </dl>
           </Section>
 
-          <Section title="Datas do cadastro" icon={HistoryIcon}>
-            <dl className="grid gap-3 sm:grid-cols-2">
+          <Section title="Horários de Sincronismo" icon={HistoryIcon}>
+            <dl className="grid grid-cols-2 gap-3">
               <Detail
-                label="Criado no V2"
+                label="Criado no Painel"
                 value={formatDateTime(client.createdAt)}
               />
 
               <Detail
-                label="Atualizado no V2"
+                label="Última atualização"
                 value={formatDateTime(client.updatedAt)}
               />
-            </dl>
 
-            <p className="mt-3 text-xs text-muted-foreground">
-              Estas datas se referem ao cadastro do V2 e não constituem um
-              histórico de auditoria de alterações.
-            </p>
+              <Detail
+                label="Chegada Porto"
+                value={formatDateTime(latestPortoOpportunity?.sourceCreatedAt ?? null)}
+              />
+
+              <Detail
+                label="Distribuído em"
+                value={formatDateTime(latestPortoOpportunity?.assignedAt ?? null)}
+              />
+            </dl>
           </Section>
         </div>
 

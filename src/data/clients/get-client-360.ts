@@ -1,6 +1,6 @@
 import "server-only";
 
-import { count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 
@@ -127,9 +127,27 @@ export const getClient360 = async ({
     .limit(pagination.pageSize)
     .offset(offset);
 
+  // Read both timestamps from the same most recently imported Porto
+  // opportunity, independently of the current opportunities table page.
+  const [latestPortoOpportunity] = await db
+    .select({
+      sourceCreatedAt: opportunitiesTable.sourceCreatedAt,
+      assignedAt: opportunitiesTable.assignedAt,
+    })
+    .from(opportunitiesTable)
+    .where(
+      and(
+        eq(opportunitiesTable.clientId, client.id),
+        eq(opportunitiesTable.externalSource, "PORTO"),
+      ),
+    )
+    .orderBy(desc(opportunitiesTable.createdAt), desc(opportunitiesTable.id))
+    .limit(1);
+
   return {
     client,
     opportunities,
     pagination,
+    latestPortoOpportunity: latestPortoOpportunity ?? null,
   };
 };
