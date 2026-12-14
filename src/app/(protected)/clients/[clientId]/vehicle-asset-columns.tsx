@@ -1,0 +1,123 @@
+"use client";
+
+import type { ColumnDef } from "@tanstack/react-table";
+import { ChevronRightIcon } from "lucide-react";
+import Link from "next/link";
+
+import { Checkbox } from "@/src/components/ui/checkbox";
+import type { DataTableFeatures } from "@/src/components/ui/data-table-features";
+import { StatusBadge } from "@/src/components/ui/status-badge";
+import type { ClientVehicleAsset } from "@/src/data/clients/get-client-vehicle-assets";
+
+import { getVehicleStatus } from "./vehicle-status";
+
+const moneyFormatter = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+});
+
+export const createVehicleAssetColumns = (
+  clientId: string,
+): ColumnDef<DataTableFeatures, ClientVehicleAsset>[] => [
+  {
+    id: "select",
+    header: ({ table }) => (
+      <Checkbox
+        checked={table.getIsAllPageRowsSelected()}
+        indeterminate={table.getIsSomePageRowsSelected()}
+        onCheckedChange={(checked) => table.toggleAllPageRowsSelected(checked)}
+        aria-label="Selecionar todos os veículos carregados"
+      />
+    ),
+    cell: ({ row }) => (
+      <span data-no-row-click className="inline-flex">
+        <Checkbox
+          checked={row.getIsSelected()}
+          onCheckedChange={(checked) => row.toggleSelected(checked)}
+          aria-label={`Selecionar ${row.original.name}`}
+        />
+      </span>
+    ),
+    enableSorting: false,
+    enableHiding: false,
+  },
+  {
+    accessorKey: "proposalNumber",
+    header: "N° Proposta",
+    cell: ({ row }) => (
+      <span className="whitespace-nowrap tabular-nums">
+        {row.original.proposalNumber ?? "—"}
+      </span>
+    ),
+  },
+  {
+    accessorKey: "name",
+    header: "Nome do Veículo",
+    cell: ({ row }) => (
+      <span className="font-medium">{row.original.name}</span>
+    ),
+  },
+  {
+    accessorKey: "grossPremium",
+    header: "Prêmio Total",
+    cell: ({ row }) => (
+      <span className="whitespace-nowrap tabular-nums">
+        {row.original.grossPremium === null
+          ? "—"
+          : moneyFormatter.format(Number(row.original.grossPremium))}
+      </span>
+    ),
+  },
+  {
+    id: "status",
+    header: () => <span className="block text-center">Status</span>,
+    cell: ({ row }) => {
+      const status = getVehicleStatus(
+        row.original.proposalStatus,
+        row.original.policyStatus,
+      );
+      return (
+        <div className="flex items-center justify-center">
+          <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+        </div>
+      );
+    },
+    enableSorting: false,
+  },
+  {
+    accessorKey: "proposalCount",
+    header: "Proposta",
+    cell: ({ row }) => (
+      <span className="tabular-nums">{row.original.proposalCount}</span>
+    ),
+  },
+  {
+    accessorKey: "policyCount",
+    header: "Apólice",
+    cell: ({ row }) => (
+      <span className="tabular-nums">{row.original.policyCount}</span>
+    ),
+  },
+  {
+    accessorKey: "endorsementCount",
+    header: "Endossos",
+    cell: ({ row }) => (
+      <span className="tabular-nums">{row.original.endorsementCount}</span>
+    ),
+  },
+  {
+    id: "actions",
+    header: () => <span className="sr-only">Detalhes</span>,
+    cell: ({ row }) => (
+      <Link
+        href={`/clients/${clientId}/assets/${row.original.id}`}
+        aria-label={`Ver detalhes de ${row.original.name}`}
+        className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        <ChevronRightIcon className="size-4" aria-hidden="true" />
+      </Link>
+    ),
+    enableSorting: false,
+    enableHiding: false,
+  },
+];

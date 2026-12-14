@@ -8,6 +8,7 @@ import {
   useTable,
 } from "@tanstack/react-table";
 import { Loader2Icon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import {
   Table,
@@ -38,6 +39,8 @@ interface DataTableProps<TData extends RowData> {
   isLoading?: boolean;
   loadingMessage?: string;
   emptyMessage?: string;
+  headerContent?: ReactNode;
+  footerContent?: ReactNode;
 }
 
 const shouldIgnoreRowClick = (target: EventTarget | null) => {
@@ -74,6 +77,8 @@ export function DataTable<TData extends RowData>({
   isLoading = false,
   loadingMessage = "Carregando registros...",
   emptyMessage = "Nenhum resultado encontrado.",
+  headerContent,
+  footerContent,
 }: DataTableProps<TData>) {
   const table = useTable({
     features,
@@ -102,6 +107,9 @@ export function DataTable<TData extends RowData>({
   return (
     <div className="space-y-4">
       <div className="overflow-hidden rounded-lg border bg-card shadow-sm">
+        {headerContent != null && (
+          <div className="border-b">{headerContent}</div>
+        )}
         <Table>
           <TableHeader className="bg-muted/60 dark:bg-muted/30">
             {table.getHeaderGroups().map((headerGroup) => (
@@ -196,6 +204,9 @@ export function DataTable<TData extends RowData>({
             )}
           </TableBody>
         </Table>
+        {footerContent != null && (
+          <div className="border-t">{footerContent}</div>
+        )}
       </div>
 
       {pagination && <DataTablePagination {...pagination} />}
