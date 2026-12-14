@@ -1,12 +1,20 @@
 "use client";
 
-import type { RowSelectionState } from "@tanstack/react-table";
-import { BikeIcon, CarFrontIcon } from "lucide-react";
+import { BikeIcon, CarFrontIcon, SettingsIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 
 import { loadClientVehicleAssets } from "@/src/actions/clients/load-client-vehicle-assets";
+import { Badge } from "@/src/components/ui/badge";
 import { Button } from "@/src/components/ui/button";
 import { DataTable } from "@/src/components/ui/data-table";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/src/components/ui/dialog";
 import type {
   ClientVehicleAssetPage,
   VehicleAssetGroup,
@@ -19,6 +27,9 @@ interface VehicleAssetTableProps {
   group: VehicleAssetGroup;
   title: string;
   initialPage: ClientVehicleAssetPage;
+  canEdit: boolean;
+  selectedId: string | null;
+  onSelectionChange: (id: string | null) => void;
 }
 
 export default function VehicleAssetTable({
@@ -26,14 +37,27 @@ export default function VehicleAssetTable({
   group,
   title,
   initialPage,
+  canEdit,
+  selectedId,
+  onSelectionChange,
 }: VehicleAssetTableProps) {
   const [items, setItems] = useState(initialPage.items);
   const [total, setTotal] = useState(initialPage.total);
   const [nextOffset, setNextOffset] = useState(initialPage.nextOffset);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
-  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
-  const columns = useMemo(() => createVehicleAssetColumns(clientId), [clientId]);
+  const [editOpen, setEditOpen] = useState(false);
+  const selectedItem = canEdit
+    ? items.find((item) => item.id === selectedId)
+    : undefined;
+  const rowSelection = useMemo(
+    () => (selectedItem ? { [selectedItem.id]: true } : {}),
+    [selectedItem],
+  );
+  const columns = useMemo(
+    () => createVehicleAssetColumns(clientId, canEdit, selectedId, onSelectionChange),
+    [clientId, canEdit, selectedId, onSelectionChange],
+  );
   const inFlight = useRef(false);
   const Icon = group === "MOTOS" ? BikeIcon : CarFrontIcon;
 
@@ -65,17 +89,29 @@ export default function VehicleAssetTable({
         columns={columns}
         data={items}
         rowSelection={rowSelection}
-        onRowSelectionChange={setRowSelection}
         getRowId={(item) => item.id}
         headerContent={
-          <div className="flex items-center justify-between gap-3 px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
             <h3 className="flex items-center gap-2 text-base font-semibold">
               <Icon className="size-4 text-muted-foreground" />
               {title}
             </h3>
-            <span className="text-sm text-muted-foreground">
-              {total} {total === 1 ? "item" : "itens"}
-            </span>
+            <div className="flex shrink-0 items-center gap-2">
+              {canEdit && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!selectedItem}
+                  onClick={() => setEditOpen(true)}
+                >
+                  <SettingsIcon aria-hidden="true" />
+                  Editar
+                </Button>
+              )}
+              <Badge variant="outline" className="text-muted-foreground tabular-nums">
+                {total} {total === 1 ? "item" : "itens"}
+              </Badge>
+            </div>
           </div>
         }
         footerContent={
@@ -99,6 +135,36 @@ export default function VehicleAssetTable({
           ) : undefined
         }
       />
+      {canEdit && selectedItem && (
+        <Dialog open={editOpen} onOpenChange={setEditOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Editar cadastro</DialogTitle>
+              <DialogDescription>
+                O formulário de edição será disponibilizado na próxima etapa.
+                Nenhum dado será alterado por enquanto.
+              </DialogDescription>
+            </DialogHeader>
+            <dl className="space-y-2">
+              <div>
+                <dt className="text-muted-foreground">Veículo</dt>
+                <dd className="font-medium">{selectedItem.name}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">N° Proposta</dt>
+                <dd className="font-medium tabular-nums">
+                  {selectedItem.proposalNumber ?? "—"}
+                </dd>
+              </div>
+            </dl>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setEditOpen(false)}>
+                Fechar
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </section>
   );
 }

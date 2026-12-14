@@ -1,3 +1,5 @@
+"use client";
+
 import {
   BikeIcon,
   CarFrontIcon,
@@ -9,6 +11,7 @@ import {
   SmartphoneIcon,
 } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 
 import { Badge } from "@/src/components/ui/badge";
 import type { ClientVehicleAssetPage, VehicleAssetGroup } from "@/src/data/clients/get-client-vehicle-assets";
@@ -54,13 +57,16 @@ interface ClientAssetSectionsProps {
   clientId: string;
   assets: Client360Asset[];
   vehiclePages: Record<VehicleAssetGroup, ClientVehicleAssetPage>;
+  canEdit: boolean;
 }
 
 export default function ClientAssetSections({
   clientId,
   assets,
   vehiclePages,
+  canEdit,
 }: ClientAssetSectionsProps) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   if (assets.length === 0 && !vehiclePages.VEICULOS.items.length && !vehiclePages.MOTOS.items.length) return null;
 
   return (
@@ -78,6 +84,9 @@ export default function ClientAssetSections({
               group={group}
               title={title}
               initialPage={initialPage}
+              canEdit={canEdit}
+              selectedId={selectedId}
+              onSelectionChange={setSelectedId}
             />
           );
         }

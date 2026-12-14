@@ -21,6 +21,7 @@ import {
 import { getClient360 } from "@/src/data/clients/get-client-360";
 import { getClient360Assets } from "@/src/data/clients/get-client-360-assets";
 import { getClientVehicleAssets } from "@/src/data/clients/get-client-vehicle-assets";
+import { PAGE_ACCESS, requirePageAccess } from "@/src/lib/require-page-access";
 import { formatDateTime } from "@/src/utils/date-formatters";
 import { formatDocument, formatPhone } from "@/src/utils/formatters";
 import { parsePageSearchParam } from "@/src/utils/search-params";
@@ -87,6 +88,8 @@ export default async function Client360Page({
   params,
   searchParams,
 }: Client360PageProps) {
+  const accessUser = await requirePageAccess(PAGE_ACCESS.administrative);
+  const canEdit = accessUser.role === "admin";
   const { clientId } = await params;
   const query = await searchParams;
 
@@ -379,6 +382,7 @@ export default async function Client360Page({
           clientId={client.id}
           assets={assets}
           vehiclePages={{ VEICULOS: vehicles, MOTOS: motorcycles }}
+          canEdit={canEdit}
         />
       </PageContent>
     </PageContainer>
