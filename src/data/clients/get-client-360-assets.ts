@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, desc, eq, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, ne } from "drizzle-orm";
 
 import { db } from "@/src/db";
 import {
@@ -90,13 +90,15 @@ const classifyAsset = (
 
 export const getClient360Assets = async (
   clientId: string,
-  { includeVehicles = true }: { includeVehicles?: boolean } = {},
+  { includeVehicles = true, onlyNonTabular = false }: { includeVehicles?: boolean; onlyNonTabular?: boolean } = {},
 ): Promise<Client360Asset[]> => {
   await requirePageAccess(PAGE_ACCESS.administrative);
 
-  const nonVehicleFilter = includeVehicles
-    ? undefined
-    : ne(clientAssetsTable.kind, "VEHICLE");
+  const assetFilter = onlyNonTabular
+    ? inArray(clientAssetsTable.kind, ["PET", "OTHER"])
+    : includeVehicles
+      ? undefined
+      : ne(clientAssetsTable.kind, "VEHICLE");
 
   const [assets, policyRows, proposalRows] = await Promise.all([
     db
@@ -141,7 +143,7 @@ export const getClient360Assets = async (
         assetPetsTable,
         eq(assetPetsTable.assetId, clientAssetsTable.id),
       )
-      .where(and(eq(clientAssetsTable.clientId, clientId), nonVehicleFilter)),
+      .where(and(eq(clientAssetsTable.clientId, clientId), assetFilter)),
     db
       .select({
         assetId: proposalAssetsTable.assetId,
@@ -164,7 +166,7 @@ export const getClient360Assets = async (
         policyEndorsementsTable,
         eq(policyEndorsementsTable.policyId, policiesTable.id),
       )
-      .where(and(eq(proposalAssetsTable.clientId, clientId), nonVehicleFilter)),
+      .where(and(eq(proposalAssetsTable.clientId, clientId), assetFilter)),
     db
       .select({
         assetId: proposalAssetsTable.assetId,
@@ -184,7 +186,7 @@ export const getClient360Assets = async (
         proposalsTable,
         eq(proposalsTable.id, proposalAssetsTable.proposalId),
       )
-      .where(and(eq(proposalAssetsTable.clientId, clientId), nonVehicleFilter))
+      .where(and(eq(proposalAssetsTable.clientId, clientId), assetFilter))
       .orderBy(desc(proposalsTable.createdAt), desc(proposalsTable.id)),
   ]);
 

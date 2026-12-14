@@ -1,8 +1,8 @@
-export type VehicleStatusTone = "yellow" | "red" | "green" | "neutral";
+export type InsuranceStatusTone = "yellow" | "red" | "green" | "neutral";
 
-export interface VehicleStatus {
+export interface InsuranceStatus {
   label: string;
-  tone: VehicleStatusTone;
+  tone: InsuranceStatusTone;
 }
 
 const normalize = (value: string | null) =>
@@ -14,15 +14,15 @@ const normalize = (value: string | null) =>
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");
 
-const awaiting: VehicleStatus = { label: "Aguardando Apólice", tone: "yellow" };
-const canceledProposal: VehicleStatus = { label: "Proposta Cancelada", tone: "red" };
-const refused: VehicleStatus = { label: "Proposta Recusada", tone: "red" };
-const pending: VehicleStatus = { label: "Pendência na Emissão", tone: "yellow" };
-const issued: VehicleStatus = { label: "Apólice Emitida", tone: "green" };
-const canceledPolicy: VehicleStatus = { label: "Apólice Cancelada", tone: "red" };
-const unknown: VehicleStatus = { label: "—", tone: "neutral" };
+const awaiting: InsuranceStatus = { label: "Aguardando Apólice", tone: "yellow" };
+const canceledProposal: InsuranceStatus = { label: "Proposta Cancelada", tone: "red" };
+const refused: InsuranceStatus = { label: "Proposta Recusada", tone: "red" };
+const pending: InsuranceStatus = { label: "Pendência na Emissão", tone: "yellow" };
+const issued: InsuranceStatus = { label: "Apólice Emitida", tone: "green" };
+const canceledPolicy: InsuranceStatus = { label: "Apólice Cancelada", tone: "red" };
+const unknown: InsuranceStatus = { label: "—", tone: "neutral" };
 
-const policyStatuses: Record<string, VehicleStatus> = {
+const policyStatuses: Record<string, InsuranceStatus> = {
   cancelada: canceledPolicy,
   cancelado: canceledPolicy,
   apolice_cancelada: canceledPolicy,
@@ -38,7 +38,7 @@ const policyStatuses: Record<string, VehicleStatus> = {
   em_emissao: awaiting,
 };
 
-const proposalStatuses: Record<string, VehicleStatus> = {
+const proposalStatuses: Record<string, InsuranceStatus> = {
   em_analise: awaiting,
   aguardando_apolice: awaiting,
   ag_apolice: awaiting,
@@ -61,10 +61,10 @@ const proposalStatuses: Record<string, VehicleStatus> = {
   pendencia: pending,
 };
 
-export function getVehicleStatus(
+export function getInsuranceStatus(
   proposalStatus: string | null,
   policyStatus: string | null,
-): VehicleStatus {
+): InsuranceStatus {
   const policy = normalize(policyStatus);
   const proposal = normalize(proposalStatus);
   // A real policy takes priority over the status of its own proposal.

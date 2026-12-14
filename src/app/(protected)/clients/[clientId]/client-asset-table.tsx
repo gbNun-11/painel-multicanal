@@ -1,9 +1,16 @@
 "use client";
 
-import { BikeIcon, CarFrontIcon, SettingsIcon } from "lucide-react";
+import {
+  BikeIcon,
+  CarFrontIcon,
+  HouseIcon,
+  LaptopIcon,
+  SettingsIcon,
+  SmartphoneIcon,
+} from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 
-import { loadClientVehicleAssets } from "@/src/actions/clients/load-client-vehicle-assets";
+import { loadClientTabularAssets } from "@/src/actions/clients/load-client-tabular-assets";
 import { Badge } from "@/src/components/ui/badge";
 import { Button } from "@/src/components/ui/button";
 import { DataTable } from "@/src/components/ui/data-table";
@@ -16,23 +23,32 @@ import {
   DialogTitle,
 } from "@/src/components/ui/dialog";
 import type {
-  ClientVehicleAssetPage,
-  VehicleAssetGroup,
-} from "@/src/data/clients/get-client-vehicle-assets";
+  ClientTabularAssetPage,
+} from "@/src/data/clients/get-client-tabular-assets";
+import { assetTableLabels, type TabularAssetGroup } from "@/src/constants/client-asset-groups";
 
-import { createVehicleAssetColumns } from "./vehicle-asset-columns";
+import { createClientAssetColumns } from "./client-asset-columns";
 
-interface VehicleAssetTableProps {
+const groupIcons = {
+  CELULARES: SmartphoneIcon,
+  VEICULOS: CarFrontIcon,
+  MOTOS: BikeIcon,
+  BIKES: BikeIcon,
+  PORTATEIS: LaptopIcon,
+  IMOVEIS: HouseIcon,
+} satisfies Record<TabularAssetGroup, typeof CarFrontIcon>;
+
+interface ClientAssetTableProps {
   clientId: string;
-  group: VehicleAssetGroup;
+  group: TabularAssetGroup;
   title: string;
-  initialPage: ClientVehicleAssetPage;
+  initialPage: ClientTabularAssetPage;
   canEdit: boolean;
   selectedId: string | null;
   onSelectionChange: (id: string | null) => void;
 }
 
-export default function VehicleAssetTable({
+export default function ClientAssetTable({
   clientId,
   group,
   title,
@@ -40,7 +56,7 @@ export default function VehicleAssetTable({
   canEdit,
   selectedId,
   onSelectionChange,
-}: VehicleAssetTableProps) {
+}: ClientAssetTableProps) {
   const [items, setItems] = useState(initialPage.items);
   const [total, setTotal] = useState(initialPage.total);
   const [nextOffset, setNextOffset] = useState(initialPage.nextOffset);
@@ -55,11 +71,11 @@ export default function VehicleAssetTable({
     [selectedItem],
   );
   const columns = useMemo(
-    () => createVehicleAssetColumns(clientId, canEdit, selectedId, onSelectionChange),
-    [clientId, canEdit, selectedId, onSelectionChange],
+    () => createClientAssetColumns(clientId, assetTableLabels[group], canEdit, selectedId, onSelectionChange),
+    [clientId, group, canEdit, selectedId, onSelectionChange],
   );
   const inFlight = useRef(false);
-  const Icon = group === "MOTOS" ? BikeIcon : CarFrontIcon;
+  const Icon = groupIcons[group];
 
   async function loadMore() {
     if (nextOffset === null || inFlight.current) return;
@@ -68,7 +84,7 @@ export default function VehicleAssetTable({
     setError(false);
 
     try {
-      const page = await loadClientVehicleAssets(clientId, group, nextOffset);
+      const page = await loadClientTabularAssets(clientId, group, nextOffset);
       setItems((current) => {
         const ids = new Set(current.map((item) => item.id));
         return [...current, ...page.items.filter((item) => !ids.has(item.id))];
@@ -147,7 +163,7 @@ export default function VehicleAssetTable({
             </DialogHeader>
             <dl className="space-y-2">
               <div>
-                <dt className="text-muted-foreground">Veículo</dt>
+                <dt className="text-muted-foreground">{assetTableLabels[group]}</dt>
                 <dd className="font-medium">{selectedItem.name}</dd>
               </div>
               <div>

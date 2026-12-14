@@ -18,9 +18,13 @@ import {
   PageHeaderContent,
   PageTitle,
 } from "@/src/components/ui/page-container";
+import { tabularAssetGroups, type TabularAssetGroup } from "@/src/constants/client-asset-groups";
 import { getClient360 } from "@/src/data/clients/get-client-360";
 import { getClient360Assets } from "@/src/data/clients/get-client-360-assets";
-import { getClientVehicleAssets } from "@/src/data/clients/get-client-vehicle-assets";
+import {
+  getClientTabularAssets,
+  type ClientTabularAssetPage,
+} from "@/src/data/clients/get-client-tabular-assets";
 import { PAGE_ACCESS, requirePageAccess } from "@/src/lib/require-page-access";
 import { formatDateTime } from "@/src/utils/date-formatters";
 import { formatDocument, formatPhone } from "@/src/utils/formatters";
@@ -105,11 +109,18 @@ export default async function Client360Page({
     redirect(`/clients/${client.id}?page=${pagination.page}`);
   }
 
-  const [assets, vehicles, motorcycles] = await Promise.all([
-    getClient360Assets(clientId, { includeVehicles: false }),
-    getClientVehicleAssets(clientId, "VEICULOS"),
-    getClientVehicleAssets(clientId, "MOTOS"),
+  const [assets, entries] = await Promise.all([
+    getClient360Assets(clientId, { onlyNonTabular: true }),
+    Promise.all(
+      tabularAssetGroups.map(async (group) =>
+        [group, await getClientTabularAssets(clientId, group)] as const,
+      ),
+    ),
   ]);
+  const assetPages = Object.fromEntries(entries) as Record<
+    TabularAssetGroup,
+    ClientTabularAssetPage
+  >;
 
   const fullAddress = [
     client.address,
@@ -381,7 +392,7 @@ export default async function Client360Page({
         <ClientAssetSections
           clientId={client.id}
           assets={assets}
-          vehiclePages={{ VEICULOS: vehicles, MOTOS: motorcycles }}
+          assetPages={assetPages}
           canEdit={canEdit}
         />
       </PageContent>

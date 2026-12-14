@@ -7,22 +7,23 @@ import Link from "next/link";
 import { Checkbox } from "@/src/components/ui/checkbox";
 import type { DataTableFeatures } from "@/src/components/ui/data-table-features";
 import { ToneStatusBadge } from "@/src/components/ui/status-badge";
-import type { ClientVehicleAsset } from "@/src/data/clients/get-client-vehicle-assets";
+import type { ClientTabularAsset } from "@/src/data/clients/get-client-tabular-assets";
 
-import { getVehicleStatus } from "./vehicle-status";
+import { getInsuranceStatus } from "@/src/constants/insurance-status";
 
 const moneyFormatter = new Intl.NumberFormat("pt-BR", {
   style: "currency",
   currency: "BRL",
 });
 
-export const createVehicleAssetColumns = (
+export const createClientAssetColumns = (
   clientId: string,
+  nameHeader: string,
   canEdit: boolean,
   selectedId: string | null,
   onSelectionChange: (id: string | null) => void,
-): ColumnDef<DataTableFeatures, ClientVehicleAsset>[] => {
-  const columns: ColumnDef<DataTableFeatures, ClientVehicleAsset>[] = [
+): ColumnDef<DataTableFeatures, ClientTabularAsset>[] => {
+  const columns: ColumnDef<DataTableFeatures, ClientTabularAsset>[] = [
     {
       accessorKey: "proposalNumber",
       header: "N° Proposta",
@@ -34,7 +35,7 @@ export const createVehicleAssetColumns = (
     },
     {
       accessorKey: "name",
-      header: "Nome do Veículo",
+      header: nameHeader,
       cell: ({ row }) => (
         <span className="font-medium">{row.original.name}</span>
       ),
@@ -54,7 +55,7 @@ export const createVehicleAssetColumns = (
       id: "status",
       header: () => <span className="block text-center">Status</span>,
       cell: ({ row }) => {
-        const status = getVehicleStatus(
+        const status = getInsuranceStatus(
           row.original.proposalStatus,
           row.original.policyStatus,
         );

@@ -14,13 +14,17 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { Badge } from "@/src/components/ui/badge";
-import type { ClientVehicleAssetPage, VehicleAssetGroup } from "@/src/data/clients/get-client-vehicle-assets";
+import {
+  isTabularAssetGroup,
+  type TabularAssetGroup,
+} from "@/src/constants/client-asset-groups";
+import type { ClientTabularAssetPage } from "@/src/data/clients/get-client-tabular-assets";
 import type {
   Client360Asset,
   ClientAssetGroup,
 } from "@/src/data/clients/get-client-360-assets";
 
-import VehicleAssetTable from "./vehicle-asset-table";
+import ClientAssetTable from "./client-asset-table";
 
 const sections: Array<{
   group: ClientAssetGroup;
@@ -56,29 +60,29 @@ const formatStatus = (value: string) => {
 interface ClientAssetSectionsProps {
   clientId: string;
   assets: Client360Asset[];
-  vehiclePages: Record<VehicleAssetGroup, ClientVehicleAssetPage>;
+  assetPages: Record<TabularAssetGroup, ClientTabularAssetPage>;
   canEdit: boolean;
 }
 
 export default function ClientAssetSections({
   clientId,
   assets,
-  vehiclePages,
+  assetPages,
   canEdit,
 }: ClientAssetSectionsProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  if (assets.length === 0 && !vehiclePages.VEICULOS.items.length && !vehiclePages.MOTOS.items.length) return null;
+  if (assets.length === 0 && Object.values(assetPages).every((page) => !page.items.length)) return null;
 
   return (
     <div className="mt-4 space-y-4" aria-label="Itens vinculados ao cliente">
       <h2 className="text-base font-semibold">Itens vinculados ao cliente</h2>
 
       {sections.map(({ group, title, icon: Icon }) => {
-        if (group === "VEICULOS" || group === "MOTOS") {
-          const initialPage = vehiclePages[group];
+        if (isTabularAssetGroup(group)) {
+          const initialPage = assetPages[group];
           if (!initialPage.items.length) return null;
           return (
-            <VehicleAssetTable
+            <ClientAssetTable
               key={`${clientId}:${group}`}
               clientId={clientId}
               group={group}

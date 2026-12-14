@@ -5,9 +5,9 @@ import { z } from "zod";
 import { pool } from "@/src/db";
 import { PAGE_ACCESS, requirePageAccess } from "@/src/lib/require-page-access";
 
-export type VehicleAssetGroup = "VEICULOS" | "MOTOS";
+import { isTabularAssetGroup, type TabularAssetGroup } from "@/src/constants/client-asset-groups";
 
-export interface ClientVehicleAsset {
+export interface ClientTabularAsset {
   id: string;
   name: string;
   proposalNumber: string | null;
@@ -19,13 +19,13 @@ export interface ClientVehicleAsset {
   endorsementCount: number;
 }
 
-export interface ClientVehicleAssetPage {
-  items: ClientVehicleAsset[];
+export interface ClientTabularAssetPage {
+  items: ClientTabularAsset[];
   total: number;
   nextOffset: number | null;
 }
 
-type VehicleRow = ClientVehicleAsset & { total: number };
+type AssetRow = ClientTabularAsset & { total: number };
 
 const PAGE_SIZE = 5;
 
@@ -33,29 +33,34 @@ const PAGE_SIZE = 5;
  * One row per asset, showing its most recent proposal and lifetime counts.
  * Fetch one extra row to determine whether the next page exists.
  * Counts of proposals, policies and endorsements are computed only for the
- * requested slice, not for all vehicles belonging to the client.
+ * requested slice, not for all assets belonging to the client.
  */
-export async function getClientVehicleAssets(
+export async function getClientTabularAssets(
   clientId: string,
-  group: VehicleAssetGroup,
+  group: TabularAssetGroup,
   offset = 0,
-): Promise<ClientVehicleAssetPage> {
+): Promise<ClientTabularAssetPage> {
   await requirePageAccess(PAGE_ACCESS.administrative);
 
   if (
     !z.uuid().safeParse(clientId).success ||
-    (group !== "VEICULOS" && group !== "MOTOS") ||
+    !isTabularAssetGroup(group) ||
     !Number.isSafeInteger(offset) ||
     offset < 0 ||
     offset > 1000000
   ) {
-    throw new Error("Parâmetros inválidos para a consulta de veículos.");
+    throw new Error("Parâmetros inválidos para a consulta de bens.");
   }
 
-  const { rows } = await pool.query<VehicleRow>(
+  const { rows } = await pool.query<AssetRow>(
     `
     WITH ranked_assets AS (
-      SELECT a.id, a.label AS name,
+      SELECT a.id,
+             CASE
+               WHEN a.kind = 'EQUIPMENT' THEN COALESCE(NULLIF(BTRIM(e.model), ''), a.label)
+               WHEN a.kind = 'BIKE' THEN COALESCE(NULLIF(BTRIM(b.model), ''), a.label)
+               ELSE a.label
+             END AS name,
              latest.id AS proposal_id,
              latest.proposal_number,
              latest.gross_premium,
@@ -64,6 +69,8 @@ export async function getClientVehicleAssets(
              COUNT(*) OVER ()::integer AS total
       FROM client_assets a
       LEFT JOIN asset_vehicles v ON v.asset_id = a.id
+      LEFT JOIN asset_equipment e ON e.asset_id = a.id
+      LEFT JOIN asset_bikes b ON b.asset_id = a.id
       LEFT JOIN LATERAL (
         SELECT p.id, p.proposal_number, p.gross_premium, p.status,
                COALESCE(p.requested_at, p.created_at) AS sort_at
@@ -74,8 +81,18 @@ export async function getClientVehicleAssets(
                  p.created_at DESC, p.id DESC
         LIMIT 1
       ) latest ON TRUE
-      WHERE a.client_id = $1::uuid AND a.kind = 'VEHICLE'
-        AND (COALESCE(v.category, '') ~* 'MOTO|MOTOCICLETA|CICLOMOTOR|SCOOTER') = $2::boolean
+      WHERE a.client_id = $1::uuid
+        AND CASE
+          WHEN a.kind = 'VEHICLE' THEN
+            CASE WHEN COALESCE(v.category, '') ~* 'MOTO|MOTOCICLETA|CICLOMOTOR|SCOOTER'
+              THEN 'MOTOS' ELSE 'VEICULOS' END
+          WHEN a.kind = 'EQUIPMENT' THEN
+            CASE WHEN COALESCE(e.equipment_type, '') ~* 'CELULAR|SMARTPHONE|TELEFONE|IPHONE'
+              THEN 'CELULARES' ELSE 'PORTATEIS' END
+          WHEN a.kind = 'BIKE' THEN 'BIKES'
+          WHEN a.kind = 'PROPERTY' THEN 'IMOVEIS'
+          ELSE NULL
+        END = $2::text
       ORDER BY latest.sort_at DESC NULLS LAST, a.id DESC
       LIMIT $3 OFFSET $4
     )
@@ -102,7 +119,7 @@ export async function getClientVehicleAssets(
     ) totals
     ORDER BY r.sort_at DESC NULLS LAST, r.id DESC
     `,
-    [clientId, group === "MOTOS", PAGE_SIZE + 1, offset],
+    [clientId, group, PAGE_SIZE + 1, offset],
   );
 
   return {
