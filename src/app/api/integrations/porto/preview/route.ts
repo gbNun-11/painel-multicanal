@@ -16,6 +16,7 @@ import { isAuthorizedPortoJsonPost } from "@/src/services/porto/check-porto-json
 import { isIcxAutomovelBonificacao } from "@/src/services/porto/is-icx-automovel-bonificacao";
 import { batchDigest } from "@/src/services/porto/porto-batch";
 import { resolvePortoMultichannelContext } from "@/src/services/porto/resolve-porto-multichannel-context";
+import { PortoProductMappingError, resolveProductCodeId } from "@/src/services/porto/resolve-porto-product-code";
 import { resolveDocument } from "@/src/utils/documents";
 
 export const runtime = "nodejs";
@@ -55,6 +56,8 @@ interface Candidate {
   index: number;
   externalId: string;
   document: string;
+  sourceCode: string | null;
+  portoName: string | null;
 }
 
 const json = (body: unknown, status = 200) =>
@@ -215,7 +218,7 @@ export async function POST(request: NextRequest) {
 
     if (!externalId) {
       invalid(
-        "Identificador ausente: idOportunidadeSql e idOportunidadeDynamics não informados.",
+        "Identificador ausente: a oportunidade Porto não informou ID SQL ou Dynamics/GDO.",
       );
       continue;
     }
@@ -248,7 +251,13 @@ export async function POST(request: NextRequest) {
     }
 
     seenIds.add(externalId);
-    candidates.push({ index, externalId, document: document.document });
+    candidates.push({
+      index,
+      externalId,
+      document: document.document,
+      sourceCode: parsedOpportunity.data.codigoProduto?.trim().toUpperCase() || null,
+      portoName: parsedOpportunity.data.nomeProduto ?? null,
+    });
   }
 
   if (candidates.length > 0) {
@@ -290,6 +299,10 @@ export async function POST(request: NextRequest) {
       existingClients.map((row) => [row.document, row]),
     );
 
+    // O catálogo é validado também na prévia, sem criar registros.
+    // Reutiliza a resolução para oportunidades da mesma variação no lote.
+    const productChecks = new Map<string, string | null>();
+
     for (const candidate of candidates) {
       const foundOpportunity = opportunityByExternalId.get(
         candidate.externalId,
@@ -312,10 +325,29 @@ export async function POST(request: NextRequest) {
         status = "existente";
         message = "Oportunidade já cadastrada; não deverá ser duplicada.";
       } else {
-        status = "novo";
-        message = foundClient
+        const key = JSON.stringify([candidate.sourceCode, candidate.portoName]);
+        if (!productChecks.has(key)) {
+          try {
+            await resolveProductCodeId({
+              insurerId: context.insurerId,
+              productId: context.productId,
+              code: candidate.sourceCode ?? "",
+              portoName: candidate.portoName,
+            });
+            productChecks.set(key, null);
+          } catch (error) {
+            // Falhas de infraestrutura não são tratadas como dados inválidos.
+            if (!(error instanceof PortoProductMappingError)) {
+              throw error;
+            }
+            productChecks.set(key, error.message);
+          }
+        }
+        const productError = productChecks.get(key);
+        status = productError ? "invalido" : "novo";
+        message = productError ?? (foundClient
           ? "Cliente já cadastrado; oportunidade ainda não existe."
-          : "Cliente e oportunidade ainda não cadastrados.";
+          : "Cliente e oportunidade ainda não cadastrados.");
       }
 
       items.push({
