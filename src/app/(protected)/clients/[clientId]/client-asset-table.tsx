@@ -22,10 +22,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/src/components/ui/dialog";
-import type {
-  ClientTabularAssetPage,
-} from "@/src/data/clients/get-client-tabular-assets";
-import { assetTableLabels, type TabularAssetGroup } from "@/src/constants/client-asset-groups";
+import {
+  assetTableLabels,
+  type TabularAssetGroup,
+} from "@/src/constants/client-asset-groups";
+import type { ClientTabularAssetPage } from "@/src/data/clients/get-client-tabular-assets";
 
 import { createClientAssetColumns } from "./client-asset-columns";
 
@@ -71,7 +72,14 @@ export default function ClientAssetTable({
     [selectedItem],
   );
   const columns = useMemo(
-    () => createClientAssetColumns(clientId, assetTableLabels[group], canEdit, selectedId, onSelectionChange),
+    () =>
+      createClientAssetColumns(
+        clientId,
+        assetTableLabels[group],
+        canEdit,
+        selectedId,
+        onSelectionChange,
+      ),
     [clientId, group, canEdit, selectedId, onSelectionChange],
   );
   const inFlight = useRef(false);
@@ -141,7 +149,10 @@ export default function ClientAssetTable({
                   Editar
                 </Button>
               )}
-              <Badge variant="outline" className="text-muted-foreground tabular-nums">
+              <Badge
+                variant="outline"
+                className="text-muted-foreground tabular-nums"
+              >
                 {total} {total === 1 ? "item" : "itens"}
               </Badge>
             </div>
@@ -180,7 +191,9 @@ export default function ClientAssetTable({
             </DialogHeader>
             <dl className="space-y-2">
               <div>
-                <dt className="text-muted-foreground">{assetTableLabels[group]}</dt>
+                <dt className="text-muted-foreground">
+                  {assetTableLabels[group]}
+                </dt>
                 <dd className="font-medium">{selectedItem.name}</dd>
               </div>
               <div>
@@ -191,7 +204,11 @@ export default function ClientAssetTable({
               </div>
             </dl>
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setEditOpen(false)}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setEditOpen(false)}
+              >
                 Fechar
               </Button>
             </DialogFooter>

@@ -21,12 +21,15 @@ import {
   PageHeaderContent,
   PageTitle,
 } from "@/src/components/ui/page-container";
-import { tabularAssetGroups, type TabularAssetGroup } from "@/src/constants/client-asset-groups";
+import {
+  type TabularAssetGroup,
+  tabularAssetGroups,
+} from "@/src/constants/client-asset-groups";
 import { getClient360 } from "@/src/data/clients/get-client-360";
 import { getClient360Assets } from "@/src/data/clients/get-client-360-assets";
 import {
-  getClientTabularAssets,
   type ClientTabularAssetPage,
+  getClientTabularAssets,
 } from "@/src/data/clients/get-client-tabular-assets";
 import { PAGE_ACCESS, requirePageAccess } from "@/src/lib/require-page-access";
 import { formatDateTime } from "@/src/utils/date-formatters";
@@ -104,11 +107,11 @@ export default async function Client360Page({
 
   const page = parsePageSearchParam(query.page);
 
-  const { client, opportunities, pagination, latestPortoOpportunity } = await getClient360({
-    clientId,
-    page,
-  });
-
+  const { client, opportunities, pagination, latestPortoOpportunity } =
+    await getClient360({
+      clientId,
+      page,
+    });
 
   if (page !== pagination.page) {
     redirect(`/clients/${client.id}?page=${pagination.page}`);
@@ -117,8 +120,9 @@ export default async function Client360Page({
   const [assets, entries] = await Promise.all([
     getClient360Assets(clientId, { onlyNonTabular: true }),
     Promise.all(
-      tabularAssetGroups.map(async (group) =>
-        [group, await getClientTabularAssets(clientId, group)] as const,
+      tabularAssetGroups.map(
+        async (group) =>
+          [group, await getClientTabularAssets(clientId, group)] as const,
       ),
     ),
   ]);
@@ -170,7 +174,10 @@ export default async function Client360Page({
                 value={formatDateOnly(client.birthDate)}
               />
 
-              <Detail label="País de nascimento" value={present(client.birthCountry)} />
+              <Detail
+                label="País de nascimento"
+                value={present(client.birthCountry)}
+              />
 
               <Detail label="Sexo" value={present(client.sex)} />
 
@@ -247,12 +254,16 @@ export default async function Client360Page({
 
               <Detail
                 label="Chegada Porto"
-                value={formatDateTime(latestPortoOpportunity?.sourceCreatedAt ?? null)}
+                value={formatDateTime(
+                  latestPortoOpportunity?.sourceCreatedAt ?? null,
+                )}
               />
 
               <Detail
                 label="Distribuído em"
-                value={formatDateTime(latestPortoOpportunity?.assignedAt ?? null)}
+                value={formatDateTime(
+                  latestPortoOpportunity?.assignedAt ?? null,
+                )}
               />
             </dl>
           </Section>
