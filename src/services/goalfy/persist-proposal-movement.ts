@@ -52,6 +52,21 @@ export async function persistProposalMovement(input: ProposalMovement) {
       await tx.query("COMMIT");
       return { status: "duplicado" as const };
     }
+    // Serialize the administrative card across opportunities, not only within a client.
+    await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+      "GOALFY:" + i.enterprise + ":" + i.admId,
+    ]);
+    const bound = await tx.query(
+      `SELECT id FROM integration_events
+       WHERE source=$1 AND status='processado'
+       AND payload->'integration'->>'enterprise'=$2
+       AND payload->'integration'->>'admId'=$3
+       AND (payload->'integration'->>'opportunityId' IS DISTINCT FROM $4
+         OR payload->'integration'->>'comId' IS DISTINCT FROM $5)
+       LIMIT 1`,
+      [source, i.enterprise, i.admId, i.opportunityId, i.comId],
+    );
+    if (bound.rows.length) conflict("cartao_administrativo_incompativel");
     // Serialize writes to the existing customer and opportunity, including vehicles.
     const result = await tx.query<{
       client_id: string; document: string; person_type: string;
