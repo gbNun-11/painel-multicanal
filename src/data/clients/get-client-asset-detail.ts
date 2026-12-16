@@ -81,25 +81,27 @@ export const getClientAssetDetail = async (
     fields.push({ label, value: String(value) });
   };
 
-  add("Identificação", row.asset.label);
-  add("Referência externa", row.asset.externalReference);
-  add("Situação do cadastro", row.asset.status);
-
   if (row.vehicle) {
-    add("Descrição", row.vehicle.description);
-    add("Marca", row.vehicle.make);
-    add("Modelo", row.vehicle.model);
-    add("Ano de fabricação", row.vehicle.manufactureYear);
-    add("Ano do modelo", row.vehicle.modelYear);
-    add("Placa", row.vehicle.plate);
-    add("Chassi", row.vehicle.chassis);
-    add("Código FIPE", row.vehicle.fipeCode);
-    add("Passageiros", row.vehicle.passengerCapacity);
-    add("Combustível", row.vehicle.fuel);
-    add("Categoria", row.vehicle.category);
-    add("Transmissão", row.vehicle.transmission);
-    add("Utilização", row.vehicle.usageType);
-    add("CEP de pernoite", row.vehicle.overnightZipCode);
+    const vehicleField = (label: string, value: string | number | null) =>
+      fields.push({ label, value: value == null || String(value).trim() === "" ? "Não informado" : String(value) });
+    vehicleField("Descrição", row.vehicle.description);
+    vehicleField("Marca", row.vehicle.make);
+    vehicleField("Modelo", row.vehicle.model);
+    vehicleField("Ano de fabricação", row.vehicle.manufactureYear);
+    vehicleField("Ano do modelo", row.vehicle.modelYear);
+    vehicleField("Código FIPE", row.vehicle.fipeCode);
+    vehicleField("Passageiros", row.vehicle.passengerCapacity);
+    vehicleField("Combustível", row.vehicle.fuel);
+    vehicleField("Transmissão", row.vehicle.transmission);
+    vehicleField("Utilização", row.vehicle.usageType);
+    vehicleField("CEP de pernoite", row.vehicle.overnightZipCode);
+    vehicleField("Categoria", row.vehicle.category);
+    vehicleField("Placa", row.vehicle.plate);
+    vehicleField("Chassi", row.vehicle.chassis);
+  } else {
+    add("Identificação", row.asset.label);
+    add("Referência externa", row.asset.externalReference);
+    add("Situação do cadastro", row.asset.status);
   }
 
   if (row.bike) {
@@ -206,6 +208,7 @@ export const getClientAssetDetail = async (
       proposalIds.length > 0
         ? db
             .select({
+              id: proposalCoveragesTable.id,
               proposalId: proposalCoveragesTable.proposalId,
               description: proposalCoveragesTable.description,
               insuredLimit: proposalCoveragesTable.insuredLimit,
