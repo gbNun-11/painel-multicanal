@@ -12,12 +12,17 @@ import {
   clientAssetsTable,
   documentFilesTable,
   documentLinksTable,
+  enterpriseInsurersTable,
+  insurersTable,
   policiesTable,
   policyCoveragesTable,
   proposalAssetsTable,
   proposalCoveragesTable,
+  proposalParticipantsTable,
+  proposalProductDetailsTable,
   proposalsTable,
   proposalStatusHistoryTable,
+  susepsTable,
 } from "@/src/db/schema";
 import { PAGE_ACCESS, requirePageAccess } from "@/src/lib/require-page-access";
 
@@ -147,6 +152,11 @@ export const getClientAssetDetail = async (
       status: proposalsTable.status,
       statusReason: proposalsTable.statusReason,
       planName: proposalsTable.planName,
+      contractedInsurerName: insurersTable.name,
+      contractedSusepCode: susepsTable.code,
+      requestedAt: proposalsTable.requestedAt,
+      bonusClass: proposalsTable.bonusClass,
+      productDetails: proposalProductDetailsTable.fields,
       operationType: proposalsTable.operationType,
       startsOn: proposalsTable.startsOn,
       endsOn: proposalsTable.endsOn,
@@ -167,6 +177,16 @@ export const getClientAssetDetail = async (
       proposalsTable,
       eq(proposalAssetsTable.proposalId, proposalsTable.id),
     )
+    .leftJoin(
+      enterpriseInsurersTable,
+      eq(enterpriseInsurersTable.id, proposalsTable.contractedEnterpriseInsurerId),
+    )
+    .leftJoin(insurersTable, eq(insurersTable.id, enterpriseInsurersTable.insurerId))
+    .leftJoin(susepsTable, eq(susepsTable.id, proposalsTable.contractedSusepId))
+    .leftJoin(
+      proposalProductDetailsTable,
+      eq(proposalProductDetailsTable.proposalId, proposalsTable.id),
+    )
     .leftJoin(policiesTable, eq(policiesTable.proposalId, proposalsTable.id))
     .where(
       and(
@@ -181,7 +201,7 @@ export const getClientAssetDetail = async (
     .map((proposal) => proposal.policyId)
     .filter((id): id is string => id !== null);
 
-  const [proposalCoverages, policyCoverages, statusHistory, documents] =
+  const [proposalCoverages, policyCoverages, statusHistory, documents, participants] =
     await Promise.all([
       proposalIds.length > 0
         ? db
@@ -191,6 +211,7 @@ export const getClientAssetDetail = async (
               insuredLimit: proposalCoveragesTable.insuredLimit,
               deductible: proposalCoveragesTable.deductible,
               premium: proposalCoveragesTable.premium,
+              extraDetails: proposalCoveragesTable.extraDetails,
             })
             .from(proposalCoveragesTable)
             .where(inArray(proposalCoveragesTable.proposalId, proposalIds))
@@ -242,6 +263,22 @@ export const getClientAssetDetail = async (
               ),
             )
         : Promise.resolve([]),
+      proposalIds.length > 0
+        ? db
+            .select({
+              id: proposalParticipantsTable.id,
+              proposalId: proposalParticipantsTable.proposalId,
+              role: proposalParticipantsTable.role,
+              name: proposalParticipantsTable.nameSnapshot,
+              document: proposalParticipantsTable.documentSnapshot,
+              details: proposalParticipantsTable.detailsSnapshot,
+            })
+            .from(proposalParticipantsTable)
+            .where(and(
+              eq(proposalParticipantsTable.clientId, clientId),
+              inArray(proposalParticipantsTable.proposalId, proposalIds),
+            ))
+        : Promise.resolve([]),
     ]);
 
   const summary = (await getClient360Assets(clientId)).find(
@@ -254,6 +291,7 @@ export const getClientAssetDetail = async (
     fields,
     proposals,
     proposalCoverages,
+    participants,
     policyCoverages,
     statusHistory,
     documents,

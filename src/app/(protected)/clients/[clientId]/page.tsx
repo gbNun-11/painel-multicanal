@@ -170,6 +170,8 @@ export default async function Client360Page({
                 value={formatDateOnly(client.birthDate)}
               />
 
+              <Detail label="País de nascimento" value={present(client.birthCountry)} />
+
               <Detail label="Sexo" value={present(client.sex)} />
 
               <Detail label="Profissão" value={present(client.profession)} />

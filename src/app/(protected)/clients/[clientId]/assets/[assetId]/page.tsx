@@ -19,7 +19,7 @@ import {
   PageTitle,
 } from "@/src/components/ui/page-container";
 import { getClientAssetDetail } from "@/src/data/clients/get-client-asset-detail";
-import { formatDateTime } from "@/src/utils/date-formatters";
+import { formatDate as formatTimestampDate, formatDateTime } from "@/src/utils/date-formatters";
 
 interface ClientAssetDetailPageProps {
   params: Promise<{ clientId: string; assetId: string }>;
@@ -40,6 +40,10 @@ const formatMoney = (value: string | null) =>
         style: "currency",
         currency: "BRL",
       }).format(Number(value));
+
+const detailText = (value: unknown): string | null =>
+  typeof value === "string" && value.trim() ? value :
+    typeof value === "number" && Number.isFinite(value) ? String(value) : null;
 
 function Detail({ label, value }: { label: string; value: string }) {
   return (
@@ -129,6 +133,12 @@ export default async function ClientAssetDetailPage({
                   (coverage) => coverage.proposalId === proposal.id,
                 );
 
+                const participants = detail.participants.filter(
+                  (participant) => participant.proposalId === proposal.id,
+                );
+                const productDetails = proposal.productDetails;
+                const commission = detailText(productDetails?.negotiatedCommissionPercent);
+
                 const policyCoverages = detail.policyCoverages.filter(
                   (coverage) => coverage.policyId === proposal.policyId,
                 );
@@ -145,6 +155,10 @@ export default async function ClientAssetDetailPage({
                     <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                       <Detail label="Orçamento" value={present(proposal.quoteNumber)} />
                       <Detail label="Plano" value={present(proposal.planName)} />
+                      <Detail label="Seguradora contratada" value={present(proposal.contractedInsurerName)} />
+                      <Detail label="SUSEP da contratação" value={present(proposal.contractedSusepCode)} />
+                      <Detail label="Envio da proposta" value={formatTimestampDate(proposal.requestedAt)} />
+                      <Detail label="Classe de bônus" value={present(proposal.bonusClass)} />
                       <Detail
                         label="Operação"
                         value={present(proposal.operationType)}
@@ -173,6 +187,10 @@ export default async function ClientAssetDetailPage({
                         label="Parcelas"
                         value={present(proposal.paymentInstallments)}
                       />
+                      <Detail label="Comissão negociada" value={commission === null ? "Não informado" : `${commission.replace(/%$/, "")}%`} />
+                      {detailText(productDetails?.region) && <Detail label="Região" value={present(detailText(productDetails?.region))} />}
+                      {detailText(productDetails?.validityDescription) && <Detail label="Descrição da vigência" value={present(detailText(productDetails?.validityDescription))} />}
+                      {detailText(productDetails?.observations) && <Detail label="Observações da proposta" value={present(detailText(productDetails?.observations))} />}
                       {proposal.statusReason && (
                         <Detail
                           label="Motivo do status"
@@ -180,6 +198,22 @@ export default async function ClientAssetDetailPage({
                         />
                       )}
                     </dl>
+
+                    {participants.length > 0 && (
+                      <div className="mt-4 border-t pt-4">
+                        <h4 className="mb-3 text-sm font-semibold">Participantes</h4>
+                        <div className="space-y-3">
+                          {participants.map((participant) => (
+                            <dl key={participant.id} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                              <Detail label="Papel" value={participant.role === "condutor_principal" ? "Condutor principal" : participant.role} />
+                              <Detail label="Nome" value={present(participant.name)} />
+                              <Detail label="Documento" value={present(participant.document)} />
+                              <Detail label="Nascimento" value={formatDate(detailText(participant.details?.birthDate))} />
+                            </dl>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                     {coverages.length > 0 && (
                       <div className="mt-4 border-t pt-4">
@@ -190,15 +224,12 @@ export default async function ClientAssetDetailPage({
                           {coverages.map((coverage, index) => (
                             <div
                               key={index}
-                              className="grid gap-1 text-sm sm:grid-cols-3"
+                              className="grid gap-2 rounded-md border p-3 text-xs sm:grid-cols-2 lg:grid-cols-4"
                             >
-                              <span>{coverage.description}</span>
-                              <span className="text-muted-foreground">
-                                Limite: {formatMoney(coverage.insuredLimit)}
-                              </span>
-                              <span className="text-muted-foreground">
-                                Franquia: {formatMoney(coverage.deductible)}
-                              </span>
+                              <Detail label={detailText(coverage.extraDetails?.group) ?? "Cobertura"} value={coverage.description} />
+                              <Detail label="Limite" value={detailText(coverage.extraDetails?.limitDescription) ?? formatMoney(coverage.insuredLimit)} />
+                              <Detail label="Franquia" value={detailText(coverage.extraDetails?.deductibleDescription) ?? formatMoney(coverage.deductible)} />
+                              <Detail label="Prêmio" value={formatMoney(coverage.premium)} />
                             </div>
                           ))}
                         </div>
