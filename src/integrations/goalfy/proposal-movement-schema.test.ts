@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { isSameOrOlderMovement } from "./movement-revision";
 import { proposalMovementSchema } from "./proposal-movement-schema";
 
 const fixture = () => {
@@ -86,4 +87,27 @@ test("rejects reversed validity dates", () => {
   const input = fixture();
   input.proposal.endsOn = "2025-01-01";
   assert.equal(proposalMovementSchema.safeParse(input).success, false);
+});
+
+test("corrected data retains event identity within the same minute", () => {
+  const first = proposalMovementSchema.parse(fixture());
+  const corrected = proposalMovementSchema.parse(fixture());
+  corrected.proposal.grossPremium = "1300.00";
+  assert.equal(first.integration.idempotencyKey, corrected.integration.idempotencyKey);
+  assert.notDeepEqual(first, corrected);
+  assert.equal(isSameOrOlderMovement(new Date(first.integration.occurredAt), new Date(corrected.integration.occurredAt)), true);
+});
+
+test("rejects older movements and changes within the processed minute", () => {
+  const last = new Date("2026-12-16T10:45:00-03:00");
+  assert.equal(isSameOrOlderMovement(last, new Date("2026-12-16T10:44:59-03:00")), true);
+  assert.equal(isSameOrOlderMovement(last, last), true);
+  assert.equal(isSameOrOlderMovement(last, new Date("2026-12-16T10:45:59-03:00")), true);
+  assert.equal(isSameOrOlderMovement(last, new Date("2026-12-16T13:45:30Z")), true);
+});
+
+test("allows later minutes and first movements", () => {
+  const last = new Date("2026-12-16T10:45:00-03:00");
+  assert.equal(isSameOrOlderMovement(last, new Date("2026-12-16T10:46:00-03:00")), false);
+  assert.equal(isSameOrOlderMovement(null, last), false);
 });
