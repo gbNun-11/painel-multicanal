@@ -120,7 +120,7 @@ export default function ClientAssetTable({
         colGroup={
           <colgroup>
             {canEdit && <col className="w-12" />}
-            <col className="w-[150px]" />
+            <col className="w-37.5" />
             {/* The name/model/identification takes all remaining width. */}
             <col />
             <col className="w-[150px]" />
