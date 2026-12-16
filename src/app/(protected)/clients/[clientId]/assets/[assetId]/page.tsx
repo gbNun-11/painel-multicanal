@@ -169,8 +169,8 @@ export default async function ClientAssetDetailPage({
                     </div>
 
                     <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                      <Detail label="Seguradora contratada" value={present(proposal.contractedInsurerName)} />
-                      <Detail label="SUSEP da contratação" value={present(proposal.contractedSusepCode)} />
+                      <Detail label="Seguradora contratada" value={present(detailText(productDetails?.contractedInsurerName) ?? proposal.contractedInsurerName)} />
+                      <Detail label="SUSEP da contratação" value={present(detailText(productDetails?.contractedSusepCode) ?? proposal.contractedSusepCode)} />
                       <Detail label="Plano" value={present(proposal.planName)} />
                       <Detail label="Envio da proposta" value={formatTimestampDate(proposal.requestedAt)} />
                       <Detail label="Início da vigência" value={formatDate(proposal.startsOn)} />

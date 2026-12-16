@@ -5,6 +5,7 @@ import type { PoolClient } from "pg";
 import { pool } from "@/src/db";
 import type { ProposalMovement } from "@/src/integrations/goalfy/proposal-movement-schema";
 import { isSameOrOlderMovement } from "@/src/integrations/goalfy/movement-revision";
+import { resolveContractedInsurance } from "@/src/integrations/goalfy/contracted-insurance";
 
 export class MovementConflict extends Error {
   constructor(public readonly code: string) {
@@ -119,8 +120,8 @@ export async function persistProposalMovement(input: ProposalMovement) {
        WHERE ei.enterprise_id=$1 AND upper(btrim(n.name))=upper(btrim($2))
        AND upper(btrim(s.code))=upper(btrim($3))`, [scope.enterprise_id, p.insurerName, p.susepCode],
     );
-    if (contracts.rows.length !== 1) conflict("contratacao_sem_vinculo_unico");
-    const contract = contracts.rows[0];
+    // An unknown or ambiguous registration must not block a legitimate sale.
+    const contract = resolveContractedInsurance(contracts.rows, p);
     const existing = await tx.query<{ id: string; status: string; source_system: string | null; source_external_id: string | null }>(
       `SELECT id,status,source_system,source_external_id FROM proposals
        WHERE opportunity_id=$1 AND (proposal_number=$2 OR (source_system=$3 AND source_external_id=$4))
@@ -183,7 +184,7 @@ export async function persistProposalMovement(input: ProposalMovement) {
       await tx.query("UPDATE client_assets SET label=$2,updated_at=now() WHERE id=$1 AND label IS DISTINCT FROM $2", [assetId,asset.label]);
     }
     const proposalValues = [
-      i.opportunityId,scope.client_id,p.proposalNumber,p.quoteNumber,contract.insurer_id,contract.susep_id,
+      i.opportunityId,scope.client_id,p.proposalNumber,p.quoteNumber,contract.insurerId,contract.susepId,
       p.planName,p.requestedOn ? p.requestedOn+"T00:00:00-03:00" : null,p.startsOn,p.endsOn,p.operationType,
       p.bonusClass,p.grossPremium,p.netPremium,p.insuredPaymentMethod,p.insuredPaymentInstallments,source,sourceId,
     ];
@@ -240,7 +241,7 @@ export async function persistProposalMovement(input: ProposalMovement) {
       `INSERT INTO proposal_product_details (proposal_id,product,fields)
        VALUES ($1,$2,$3::jsonb) ON CONFLICT (proposal_id) DO UPDATE SET
        product=EXCLUDED.product, fields=proposal_product_details.fields || jsonb_strip_nulls(EXCLUDED.fields)`,
-      [proposalId,i.product,JSON.stringify(productDetails)],
+      [proposalId,i.product,JSON.stringify({ ...productDetails, ...contract.snapshot })],
     );
     await tx.query(
       `INSERT INTO proposal_status_history (proposal_id,from_status,to_status,origin,occurred_at,reason)
