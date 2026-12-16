@@ -3,6 +3,7 @@ import "server-only";
 import type { PoolClient } from "pg";
 
 import { pool } from "@/src/db";
+import { resolveContractedInsurance } from "@/src/integrations/goalfy/contracted-insurance";
 import { isSameOrOlderMovement } from "@/src/integrations/goalfy/movement-revision";
 import type { ProposalMovement } from "@/src/integrations/goalfy/proposal-movement-schema";
 
@@ -167,8 +168,7 @@ export async function persistProposalMovement(input: ProposalMovement) {
        AND upper(btrim(s.code))=upper(btrim($3))`,
       [scope.enterprise_id, p.insurerName, p.susepCode],
     );
-    if (contracts.rows.length !== 1) conflict("contratacao_sem_vinculo_unico");
-    const contract = contracts.rows[0];
+    const contract = resolveContractedInsurance(contracts.rows, p);
     const existing = await tx.query<{
       id: string;
       status: string;
@@ -290,8 +290,8 @@ export async function persistProposalMovement(input: ProposalMovement) {
       scope.client_id,
       p.proposalNumber,
       p.quoteNumber,
-      contract.insurer_id,
-      contract.susep_id,
+      contract.insurerId,
+      contract.susepId,
       p.planName,
       p.requestedOn ? p.requestedOn + "T00:00:00-03:00" : null,
       p.startsOn,
@@ -380,7 +380,7 @@ export async function persistProposalMovement(input: ProposalMovement) {
       `INSERT INTO proposal_product_details (proposal_id,product,fields)
        VALUES ($1,$2,$3::jsonb) ON CONFLICT (proposal_id) DO UPDATE SET
        product=EXCLUDED.product, fields=proposal_product_details.fields || jsonb_strip_nulls(EXCLUDED.fields)`,
-      [proposalId, i.product, JSON.stringify(productDetails)],
+      [proposalId, i.product, JSON.stringify({ ...productDetails, ...contract.snapshot })],
     );
     await tx.query(
       `INSERT INTO proposal_status_history (proposal_id,from_status,to_status,origin,occurred_at,reason)
