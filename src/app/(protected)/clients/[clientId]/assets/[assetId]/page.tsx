@@ -222,7 +222,7 @@ export default async function ClientAssetDetailPage({
                         </h4>
                         <div className="space-y-2">
                           {coverages.map((coverage, index) => (
-                            <div
+                            <dl
                               key={index}
                               className="grid gap-2 rounded-md border p-3 text-xs sm:grid-cols-2 lg:grid-cols-4"
                             >
@@ -230,7 +230,7 @@ export default async function ClientAssetDetailPage({
                               <Detail label="Limite" value={detailText(coverage.extraDetails?.limitDescription) ?? formatMoney(coverage.insuredLimit)} />
                               <Detail label="Franquia" value={detailText(coverage.extraDetails?.deductibleDescription) ?? formatMoney(coverage.deductible)} />
                               <Detail label="Prêmio" value={formatMoney(coverage.premium)} />
-                            </div>
+                            </dl>
                           ))}
                         </div>
                       </div>
