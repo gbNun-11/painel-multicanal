@@ -4,6 +4,7 @@ import type { PoolClient } from "pg";
 
 import { pool } from "@/src/db";
 import type { ProposalMovement } from "@/src/integrations/goalfy/proposal-movement-schema";
+import { movementRevisionKey, isOlderMovement } from "@/src/integrations/goalfy/movement-revision";
 
 export class MovementConflict extends Error {
   constructor(public readonly code: string) {
@@ -17,13 +18,13 @@ const awaiting = "aguardando_apolice";
 type Values = Record<string, string | number | null | undefined>;
 
 // Names are supplied only by static maps in this module; values are parameters.
-async function fillMissing(tx: PoolClient, table: "clients" | "asset_vehicles", key: "id" | "asset_id", id: string, values: Values) {
+async function applyProvidedFields(tx: PoolClient, table: "clients" | "asset_vehicles", key: "id" | "asset_id", id: string, values: Values) {
   const entries = Object.entries(values).filter(([, value]) => value != null);
   if (!entries.length) return;
-  const assignments = entries.map(([column], i) => `${column} = COALESCE(${column}, $${i + 2})`);
+  const assignments = entries.map(([column], i) => `${column} = ${i + 2}`);
   if (table === "clients") assignments.push("updated_at = now()");
   await tx.query(
-    `UPDATE ${table} SET ${assignments.join(", ")} WHERE ${key} = $1 AND (${entries.map(([column]) => `${column} IS NULL`).join(" OR ")})`,
+    `UPDATE ${table} SET ${assignments.join(", ")} WHERE ${key} = $1 AND (${entries.map(([column], i) => `${column} IS DISTINCT FROM ${i + 2}`).join(" OR ")})`,
     [id, ...entries.map(([, value]) => value)],
   );
 }
@@ -33,29 +34,32 @@ export async function persistProposalMovement(input: ProposalMovement) {
   const { integration: i, client: c, proposal: p, asset, participants, coverages, productDetails } = input;
   const v = asset.vehicle;
   const payload = JSON.stringify(input);
+  const revisionKey = movementRevisionKey(input);
   const occurred = new Date(i.occurredAt);
   const sourceId = [i.enterprise, i.admId, p.proposalNumber].join(":");
   try {
     await tx.query("BEGIN");
-    const event = await tx.query<{ id: string }>(
-      `INSERT INTO integration_events (source, external_event_id, kind, payload)
-       VALUES ($1,$2,$3,$4::jsonb) ON CONFLICT (source, external_event_id) DO NOTHING RETURNING id`,
-      [source, i.idempotencyKey, i.stageName, payload],
-    );
-    if (!event.rows.length) {
-      const prior = await tx.query<{ status: string; same: boolean }>(
-        "SELECT status, payload = $3::jsonb AS same FROM integration_events WHERE source=$1 AND external_event_id=$2",
-        [source, i.idempotencyKey, payload],
-      );
-      if (prior.rows[0]?.status !== "processado" || !prior.rows[0]?.same)
-        conflict("evento_idempotente_incompativel");
-      await tx.query("COMMIT");
-      return { status: "duplicado" as const };
-    }
-    // Serialize the administrative card across opportunities, not only within a client.
+    // Lock the card BEFORE deduplication to serialize corrections and retries.
     await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
       "GOALFY:" + i.enterprise + ":" + i.admId,
     ]);
+    // Keep the existing legacy event compatible; a changed payload is a new
+    // revision, even when Goalfy has only minute precision in occurredAt.
+    const prior = await tx.query<{ status: string; same: boolean }>(
+      `SELECT status, payload = $4::jsonb AS same FROM integration_events
+       WHERE source=$1 AND (external_event_id=$2 OR external_event_id=$3)`,
+      [source, i.idempotencyKey, revisionKey, payload],
+    );
+    if (prior.rows.some((row) => row.status === "processado" && row.same)) {
+      await tx.query("COMMIT");
+      return { status: "duplicado" as const };
+    }
+    const event = await tx.query<{ id: string }>(
+      `INSERT INTO integration_events (source, external_event_id, kind, payload)
+       VALUES ($1,$2,$3,$4::jsonb) ON CONFLICT (source, external_event_id) DO NOTHING RETURNING id`,
+      [source, revisionKey, i.stageName, payload],
+    );
+    if (!event.rows.length) conflict("evento_idempotente_incompativel");
     const bound = await tx.query(
       `SELECT id FROM integration_events
        WHERE source=$1 AND status='processado'
@@ -122,14 +126,15 @@ export async function persistProposalMovement(input: ProposalMovement) {
         [previous.id],
       );
       const latest = history.rows[0]?.latest;
-      if (latest && latest.getTime() >= occurred.getTime()) conflict("movimentacao_antiga");
+      if (isOlderMovement(latest, occurred)) conflict("movimentacao_antiga");
       if (previous.status !== awaiting) conflict("status_proposta_incompativel");
       const policy = await tx.query("SELECT id FROM policies WHERE proposal_id=$1", [previous.id]);
       if (policy.rows.length) conflict("proposta_ja_possui_apolice");
     }
-    // Do not replace existing verified client data with a different or missing value.
-    await fillMissing(tx,"clients","id",scope.client_id,{
-      phone:c.phone,email:c.email,birth_date:c.birthDate,sex:c.sex,birth_country:c.birthCountry,
+    // The authenticated, validated movement can correct populated values.
+    // A null from the normalizer is not proof of an intentional deletion.
+    await applyProvidedFields(tx,"clients","id",scope.client_id,{
+      name:c.name,phone:c.phone,email:c.email,birth_date:c.birthDate,sex:c.sex,birth_country:c.birthCountry,
       profession:c.profession,monthly_income_range:c.monthlyIncomeRange,address:c.address,
       address_number:c.addressNumber,address_complement:c.addressComplement,neighborhood:c.neighborhood,
       city:c.city,state:c.state,zip_code:c.zipCode,
@@ -164,7 +169,8 @@ export async function persistProposalMovement(input: ProposalMovement) {
         [assetId,...entries.map(([,val])=>val ?? null)],
       );
     } else {
-      await fillMissing(tx,"asset_vehicles","asset_id",assetId,values);
+      await applyProvidedFields(tx,"asset_vehicles","asset_id",assetId,values);
+      await tx.query("UPDATE client_assets SET label=$2,updated_at=now() WHERE id=$1 AND label IS DISTINCT FROM $2", [assetId,asset.label]);
     }
     const proposalValues = [
       i.opportunityId,scope.client_id,p.proposalNumber,p.quoteNumber,contract.insurer_id,contract.susep_id,
@@ -227,8 +233,8 @@ export async function persistProposalMovement(input: ProposalMovement) {
       [proposalId,i.product,JSON.stringify(productDetails)],
     );
     await tx.query(
-      `INSERT INTO proposal_status_history (proposal_id,from_status,to_status,origin,occurred_at)
-       VALUES ($1,$2,$3,$4,$5)`,[proposalId,previous?.status ?? null,awaiting,source,occurred],
+      `INSERT INTO proposal_status_history (proposal_id,from_status,to_status,origin,occurred_at,reason)
+       VALUES ($1,$2,$3,$4,$5,$6)`,[proposalId,previous?.status ?? null,awaiting,source,occurred,previous ? "Dados da proposta atualizados pelo Goalfy" : null],
     );
     await tx.query("UPDATE integration_events SET status='processado',processed_at=now() WHERE id=$1",[event.rows[0].id]);
     await tx.query("COMMIT");

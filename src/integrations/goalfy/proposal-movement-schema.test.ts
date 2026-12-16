@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { isOlderMovement, movementRevisionKey } from "./movement-revision";
 import { proposalMovementSchema } from "./proposal-movement-schema";
 
 const fixture = () => {
@@ -86,4 +87,29 @@ test("rejects reversed validity dates", () => {
   const input = fixture();
   input.proposal.endsOn = "2025-01-01";
   assert.equal(proposalMovementSchema.safeParse(input).success, false);
+});
+
+test("same event and same normalized content produce the same revision", () => {
+  const input = proposalMovementSchema.parse(fixture());
+  assert.equal(movementRevisionKey(input), movementRevisionKey(proposalMovementSchema.parse(fixture())));
+  const reordered = { ...input, client: Object.fromEntries(Object.entries(input.client).reverse()) };
+  assert.equal(movementRevisionKey(input), movementRevisionKey(proposalMovementSchema.parse(reordered)));
+});
+
+test("corrected values create another revision even in the same minute", () => {
+  const first = proposalMovementSchema.parse(fixture());
+  const corrected = proposalMovementSchema.parse(fixture());
+  corrected.proposal.grossPremium = "1300.00";
+  corrected.client.phone = "11999999999";
+  corrected.asset.vehicle.model = "MODELO CORRIGIDO";
+  assert.equal(first.integration.idempotencyKey, corrected.integration.idempotencyKey);
+  assert.notEqual(movementRevisionKey(first), movementRevisionKey(corrected));
+});
+
+test("only strictly older movements are rejected by timestamp", () => {
+  const last = new Date("2026-12-16T10:45:00-03:00");
+  assert.equal(isOlderMovement(last, new Date("2026-12-16T10:44:00-03:00")), true);
+  assert.equal(isOlderMovement(last, new Date("2026-12-16T10:45:00-03:00")), false);
+  assert.equal(isOlderMovement(last, new Date("2026-12-16T10:46:00-03:00")), false);
+  assert.equal(isOlderMovement(null, last), false);
 });
