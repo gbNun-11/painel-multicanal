@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isOlderMovement, movementRevisionKey } from "./movement-revision";
+import { isSameOrOlderMovement } from "./movement-revision";
 import { proposalMovementSchema } from "./proposal-movement-schema";
 
 const fixture = () => {
@@ -89,27 +89,25 @@ test("rejects reversed validity dates", () => {
   assert.equal(proposalMovementSchema.safeParse(input).success, false);
 });
 
-test("same event and same normalized content produce the same revision", () => {
-  const input = proposalMovementSchema.parse(fixture());
-  assert.equal(movementRevisionKey(input), movementRevisionKey(proposalMovementSchema.parse(fixture())));
-  const reordered = { ...input, client: Object.fromEntries(Object.entries(input.client).reverse()) };
-  assert.equal(movementRevisionKey(input), movementRevisionKey(proposalMovementSchema.parse(reordered)));
-});
-
-test("corrected values create another revision even in the same minute", () => {
+test("corrected data retains event identity within the same minute", () => {
   const first = proposalMovementSchema.parse(fixture());
   const corrected = proposalMovementSchema.parse(fixture());
   corrected.proposal.grossPremium = "1300.00";
-  corrected.client.phone = "11999999999";
-  corrected.asset.vehicle.model = "MODELO CORRIGIDO";
   assert.equal(first.integration.idempotencyKey, corrected.integration.idempotencyKey);
-  assert.notEqual(movementRevisionKey(first), movementRevisionKey(corrected));
+  assert.notDeepEqual(first, corrected);
+  assert.equal(isSameOrOlderMovement(new Date(first.integration.occurredAt), new Date(corrected.integration.occurredAt)), true);
 });
 
-test("only strictly older movements are rejected by timestamp", () => {
+test("rejects older movements and changes within the processed minute", () => {
   const last = new Date("2026-12-16T10:45:00-03:00");
-  assert.equal(isOlderMovement(last, new Date("2026-12-16T10:44:00-03:00")), true);
-  assert.equal(isOlderMovement(last, new Date("2026-12-16T10:45:00-03:00")), false);
-  assert.equal(isOlderMovement(last, new Date("2026-12-16T10:46:00-03:00")), false);
-  assert.equal(isOlderMovement(null, last), false);
+  assert.equal(isSameOrOlderMovement(last, new Date("2026-12-16T10:44:59-03:00")), true);
+  assert.equal(isSameOrOlderMovement(last, last), true);
+  assert.equal(isSameOrOlderMovement(last, new Date("2026-12-16T10:45:59-03:00")), true);
+  assert.equal(isSameOrOlderMovement(last, new Date("2026-12-16T13:45:30Z")), true);
+});
+
+test("allows later minutes and first movements", () => {
+  const last = new Date("2026-12-16T10:45:00-03:00");
+  assert.equal(isSameOrOlderMovement(last, new Date("2026-12-16T10:46:00-03:00")), false);
+  assert.equal(isSameOrOlderMovement(null, last), false);
 });

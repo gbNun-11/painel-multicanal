@@ -4,7 +4,7 @@ import type { PoolClient } from "pg";
 
 import { pool } from "@/src/db";
 import type { ProposalMovement } from "@/src/integrations/goalfy/proposal-movement-schema";
-import { movementRevisionKey, isOlderMovement } from "@/src/integrations/goalfy/movement-revision";
+import { isSameOrOlderMovement } from "@/src/integrations/goalfy/movement-revision";
 
 export class MovementConflict extends Error {
   constructor(public readonly code: string) {
@@ -34,7 +34,6 @@ export async function persistProposalMovement(input: ProposalMovement) {
   const { integration: i, client: c, proposal: p, asset, participants, coverages, productDetails } = input;
   const v = asset.vehicle;
   const payload = JSON.stringify(input);
-  const revisionKey = movementRevisionKey(input);
   const occurred = new Date(i.occurredAt);
   const sourceId = [i.enterprise, i.admId, p.proposalNumber].join(":");
   try {
@@ -43,21 +42,32 @@ export async function persistProposalMovement(input: ProposalMovement) {
     await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
       "GOALFY:" + i.enterprise + ":" + i.admId,
     ]);
-    // Keep the existing legacy event compatible; a changed payload is a new
-    // revision, even when Goalfy has only minute precision in occurredAt.
+    // Exact retries are successful no-ops; changed data in the same minute is rejected.
     const prior = await tx.query<{ status: string; same: boolean }>(
-      `SELECT status, payload = $4::jsonb AS same FROM integration_events
-       WHERE source=$1 AND (external_event_id=$2 OR external_event_id=$3)`,
-      [source, i.idempotencyKey, revisionKey, payload],
+      `SELECT status, payload = $3::jsonb AS same FROM integration_events
+       WHERE source=$1 AND external_event_id=$2`,
+      [source, i.idempotencyKey, payload],
     );
-    if (prior.rows.some((row) => row.status === "processado" && row.same)) {
+    if (prior.rows.length) {
+      if (prior.rows[0].status !== "processado" || !prior.rows[0].same)
+        conflict("evento_idempotente_incompativel");
       await tx.query("COMMIT");
       return { status: "duplicado" as const };
     }
+    const lastMovement = await tx.query<{ latest: Date | null }>(
+      `SELECT max((payload->'integration'->>'occurredAt')::timestamptz) AS latest
+       FROM integration_events
+       WHERE source=$1 AND status='processado' AND kind=$2
+       AND payload->'integration'->>'enterprise'=$3
+       AND payload->'integration'->>'admId'=$4`,
+      [source, i.stageName, i.enterprise, i.admId],
+    );
+    if (isSameOrOlderMovement(lastMovement.rows[0]?.latest, occurred))
+      conflict("movimentacao_antiga");
     const event = await tx.query<{ id: string }>(
       `INSERT INTO integration_events (source, external_event_id, kind, payload)
        VALUES ($1,$2,$3,$4::jsonb) ON CONFLICT (source, external_event_id) DO NOTHING RETURNING id`,
-      [source, revisionKey, i.stageName, payload],
+      [source, i.idempotencyKey, i.stageName, payload],
     );
     if (!event.rows.length) conflict("evento_idempotente_incompativel");
     const bound = await tx.query(
@@ -126,7 +136,7 @@ export async function persistProposalMovement(input: ProposalMovement) {
         [previous.id],
       );
       const latest = history.rows[0]?.latest;
-      if (isOlderMovement(latest, occurred)) conflict("movimentacao_antiga");
+      if (isSameOrOlderMovement(latest, occurred)) conflict("movimentacao_antiga");
       if (previous.status !== awaiting) conflict("status_proposta_incompativel");
       const policy = await tx.query("SELECT id FROM policies WHERE proposal_id=$1", [previous.id]);
       if (policy.rows.length) conflict("proposta_ja_possui_apolice");
