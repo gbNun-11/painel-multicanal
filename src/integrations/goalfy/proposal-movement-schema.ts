@@ -20,7 +20,7 @@ const integration = z.strictObject({
   stageName: z.literal("data_proposal"),
   occurredAt: z.iso.datetime({ offset: true }),
   idempotencyKey: z.string().min(1).max(512),
-  product: z.enum(["AUTOMOVEL", "MOTO"]),
+  product: z.enum(["AUTOMOVEL", "MOTO", "AUTOMOVEL BONIFICACAO"]),
 });
 
 export const proposalMovementSchema = z.strictObject({

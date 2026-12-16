@@ -3,8 +3,8 @@ import "server-only";
 import type { PoolClient } from "pg";
 
 import { pool } from "@/src/db";
-import type { ProposalMovement } from "@/src/integrations/goalfy/proposal-movement-schema";
 import { isSameOrOlderMovement } from "@/src/integrations/goalfy/movement-revision";
+import type { ProposalMovement } from "@/src/integrations/goalfy/proposal-movement-schema";
 
 export class MovementConflict extends Error {
   constructor(public readonly code: string) {
@@ -12,13 +12,21 @@ export class MovementConflict extends Error {
   }
 }
 
-function conflict(code: string): never { throw new MovementConflict(code); }
+function conflict(code: string): never {
+  throw new MovementConflict(code);
+}
 const source = "GOALFY";
 const awaiting = "aguardando_apolice";
 type Values = Record<string, string | number | null | undefined>;
 
 // Names are supplied only by static maps in this module; values are parameters.
-async function applyProvidedFields(tx: PoolClient, table: "clients" | "asset_vehicles", key: "id" | "asset_id", id: string, values: Values) {
+async function applyProvidedFields(
+  tx: PoolClient,
+  table: "clients" | "asset_vehicles",
+  key: "id" | "asset_id",
+  id: string,
+  values: Values,
+) {
   const entries = Object.entries(values).filter(([, value]) => value != null);
   if (!entries.length) return;
   const assignments = entries.map(([column], i) => `${column} = $${i + 2}`);
@@ -31,7 +39,15 @@ async function applyProvidedFields(tx: PoolClient, table: "clients" | "asset_veh
 
 export async function persistProposalMovement(input: ProposalMovement) {
   const tx = await pool.connect();
-  const { integration: i, client: c, proposal: p, asset, participants, coverages, productDetails } = input;
+  const {
+    integration: i,
+    client: c,
+    proposal: p,
+    asset,
+    participants,
+    coverages,
+    productDetails,
+  } = input;
   const v = asset.vehicle;
   const payload = JSON.stringify(input);
   const occurred = new Date(i.occurredAt);
@@ -83,52 +99,94 @@ export async function persistProposalMovement(input: ProposalMovement) {
     if (bound.rows.length) conflict("cartao_administrativo_incompativel");
     // Serialize writes to the existing customer and opportunity, including vehicles.
     const result = await tx.query<{
-      client_id: string; document: string; person_type: string;
-      external_id: string; product: string; enterprise_id: string; enterprise_name: string;
+      client_id: string;
+      document: string;
+      person_type: string;
+      external_id: string;
+      product: string;
+      enterprise_id: string;
+      enterprise_name: string;
     }>(
       `SELECT c.id AS client_id, c.document, c.person_type, o.external_id, o.product,
          ei.enterprise_id, e.name AS enterprise_name
        FROM opportunities o JOIN clients c ON c.id=o.client_id
        JOIN enterprise_insurers ei ON ei.id=o.enterprise_insurer_id
        JOIN enterprises e ON e.id=ei.enterprise_id
-       WHERE o.id=$1 FOR UPDATE OF c,o`, [i.opportunityId],
+       WHERE o.id=$1 FOR UPDATE OF c,o`,
+      [i.opportunityId],
     );
     const scope = result.rows[0];
     if (!scope) conflict("oportunidade_nao_encontrada");
-    const enterpriseName = scope.enterprise_name.trim().replace(/\s+/g, " ").toUpperCase();
-    const enterpriseMatches = i.enterprise === "ICX"
-      ? enterpriseName === "ICX CORRETORA LTDA"
-      : ["INRI CORRETORA", "INRI CORRETORA DE SEGUROS E CONSORCIOS LTDA"].includes(enterpriseName);
-    if (!enterpriseMatches || scope.document !== c.document || scope.person_type !== c.personType ||
-      scope.external_id !== i.externalId || scope.product !== i.product)
+    const enterpriseName = scope.enterprise_name
+      .trim()
+      .replace(/\s+/g, " ")
+      .toUpperCase();
+    const enterpriseMatches =
+      i.enterprise === "ICX"
+        ? enterpriseName === "ICX CORRETORA LTDA"
+        : [
+            "INRI CORRETORA",
+            "INRI CORRETORA DE SEGUROS E CONSORCIOS LTDA",
+          ].includes(enterpriseName);
+    if (
+      !enterpriseMatches ||
+      scope.document !== c.document ||
+      scope.person_type !== c.personType ||
+      scope.external_id !== i.externalId ||
+      scope.product !== i.product
+    )
       conflict("oportunidade_incompativel");
     // Distribution batches may be deleted; validate surviving card mappings when available.
-    const cards = await tx.query<{ opportunity_id: string; goalfy_card_id: string }>(
+    const cards = await tx.query<{
+      opportunity_id: string;
+      goalfy_card_id: string;
+    }>(
       `SELECT opportunity_id, goalfy_card_id FROM goalfy_distribution_batch_items
        WHERE goalfy_card_id IS NOT NULL AND status='confirmed'
-       AND (opportunity_id=$1 OR goalfy_card_id=$2)`, [i.opportunityId, i.comId],
+       AND (opportunity_id=$1 OR goalfy_card_id=$2)`,
+      [i.opportunityId, i.comId],
     );
-    if (cards.rows.some((r) => r.goalfy_card_id === i.comId && r.opportunity_id !== i.opportunityId) ||
-        (cards.rows.some((r) => r.opportunity_id === i.opportunityId) &&
-         !cards.rows.some((r) => r.opportunity_id === i.opportunityId && r.goalfy_card_id === i.comId)))
+    if (
+      cards.rows.some(
+        (r) =>
+          r.goalfy_card_id === i.comId && r.opportunity_id !== i.opportunityId,
+      ) ||
+      (cards.rows.some((r) => r.opportunity_id === i.opportunityId) &&
+        !cards.rows.some(
+          (r) =>
+            r.opportunity_id === i.opportunityId &&
+            r.goalfy_card_id === i.comId,
+        ))
+    )
       conflict("cartao_comercial_incompativel");
     const contracts = await tx.query<{ insurer_id: string; susep_id: string }>(
       `SELECT ei.id AS insurer_id, s.id AS susep_id
        FROM enterprise_insurers ei JOIN insurers n ON n.id=ei.insurer_id
        JOIN enterprise_insurer_suseps s ON s.enterprise_insurer_id=ei.id
        WHERE ei.enterprise_id=$1 AND upper(btrim(n.name))=upper(btrim($2))
-       AND upper(btrim(s.code))=upper(btrim($3))`, [scope.enterprise_id, p.insurerName, p.susepCode],
+       AND upper(btrim(s.code))=upper(btrim($3))`,
+      [scope.enterprise_id, p.insurerName, p.susepCode],
     );
     if (contracts.rows.length !== 1) conflict("contratacao_sem_vinculo_unico");
     const contract = contracts.rows[0];
-    const existing = await tx.query<{ id: string; status: string; source_system: string | null; source_external_id: string | null }>(
+    const existing = await tx.query<{
+      id: string;
+      status: string;
+      source_system: string | null;
+      source_external_id: string | null;
+    }>(
       `SELECT id,status,source_system,source_external_id FROM proposals
        WHERE opportunity_id=$1 AND (proposal_number=$2 OR (source_system=$3 AND source_external_id=$4))
-       FOR UPDATE`, [i.opportunityId,p.proposalNumber,source,sourceId],
+       FOR UPDATE`,
+      [i.opportunityId, p.proposalNumber, source, sourceId],
     );
     if (existing.rows.length > 1) conflict("proposta_ambigua");
     const previous = existing.rows[0];
-    if (previous && (previous.source_system !== source || previous.source_external_id !== sourceId))
+    if (
+      previous &&
+      (previous.source_system !== source ||
+        previous.source_external_id !== sourceId)
+    )
       conflict("proposta_existente_sem_vinculo_goalfy");
     if (previous) {
       const history = await tx.query<{ latest: Date | null }>(
@@ -136,61 +194,125 @@ export async function persistProposalMovement(input: ProposalMovement) {
         [previous.id],
       );
       const latest = history.rows[0]?.latest;
-      if (isSameOrOlderMovement(latest, occurred)) conflict("movimentacao_antiga");
-      if (previous.status !== awaiting) conflict("status_proposta_incompativel");
-      const policy = await tx.query("SELECT id FROM policies WHERE proposal_id=$1", [previous.id]);
+      if (isSameOrOlderMovement(latest, occurred))
+        conflict("movimentacao_antiga");
+      if (previous.status !== awaiting)
+        conflict("status_proposta_incompativel");
+      const policy = await tx.query(
+        "SELECT id FROM policies WHERE proposal_id=$1",
+        [previous.id],
+      );
       if (policy.rows.length) conflict("proposta_ja_possui_apolice");
     }
     // The authenticated, validated movement can correct populated values.
     // A null from the normalizer is not proof of an intentional deletion.
-    await applyProvidedFields(tx,"clients","id",scope.client_id,{
-      name:c.name,phone:c.phone,email:c.email,birth_date:c.birthDate,sex:c.sex,birth_country:c.birthCountry,
-      profession:c.profession,monthly_income_range:c.monthlyIncomeRange,address:c.address,
-      address_number:c.addressNumber,address_complement:c.addressComplement,neighborhood:c.neighborhood,
-      city:c.city,state:c.state,zip_code:c.zipCode,
+    await applyProvidedFields(tx, "clients", "id", scope.client_id, {
+      name: c.name,
+      phone: c.phone,
+      email: c.email,
+      birth_date: c.birthDate,
+      sex: c.sex,
+      birth_country: c.birthCountry,
+      profession: c.profession,
+      monthly_income_range: c.monthlyIncomeRange,
+      address: c.address,
+      address_number: c.addressNumber,
+      address_complement: c.addressComplement,
+      neighborhood: c.neighborhood,
+      city: c.city,
+      state: c.state,
+      zip_code: c.zipCode,
     });
-    const matches = await tx.query<{ id: string; plate: string | null; chassis: string | null }>(
+    const matches = await tx.query<{
+      id: string;
+      plate: string | null;
+      chassis: string | null;
+    }>(
       `SELECT a.id,v.plate,v.chassis FROM client_assets a JOIN asset_vehicles v ON v.asset_id=a.id
        WHERE a.client_id=$1 AND a.kind='VEHICLE' AND (
          ($2::text IS NOT NULL AND upper(regexp_replace(v.plate,'[^a-zA-Z0-9]','','g'))=$2)
          OR ($3::text IS NOT NULL AND upper(regexp_replace(v.chassis,'[^a-zA-Z0-9]','','g'))=$3))`,
-      [scope.client_id,v.plate,v.chassis],
+      [scope.client_id, v.plate, v.chassis],
     );
     if (matches.rows.length > 1) conflict("veiculo_ambiguo");
     const match = matches.rows[0];
-    const norm = (value: string) => value.replace(/[^a-zA-Z0-9]/g,"").toUpperCase();
-    if (match && ((v.plate && match.plate && norm(match.plate) !== v.plate) ||
-        (v.chassis && match.chassis && norm(match.chassis) !== v.chassis)))
+    const norm = (value: string) =>
+      value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+    if (
+      match &&
+      ((v.plate && match.plate && norm(match.plate) !== v.plate) ||
+        (v.chassis && match.chassis && norm(match.chassis) !== v.chassis))
+    )
       conflict("identidade_veiculo_incompativel");
-    const values = {description:v.description,make:v.make,model:v.model,fipe_code:v.fipeCode,
-      plate:v.plate,chassis:v.chassis,manufacture_year:v.manufactureYear,model_year:v.modelYear,
-      passenger_capacity:v.passengerCapacity,fuel:v.fuel,category:v.category,transmission:v.transmission,
-      usage_type:v.usageType,overnight_zip_code:v.overnightZipCode};
+    const values = {
+      description: v.description,
+      make: v.make,
+      model: v.model,
+      fipe_code: v.fipeCode,
+      plate: v.plate,
+      chassis: v.chassis,
+      manufacture_year: v.manufactureYear,
+      model_year: v.modelYear,
+      passenger_capacity: v.passengerCapacity,
+      fuel: v.fuel,
+      category: v.category,
+      transmission: v.transmission,
+      usage_type: v.usageType,
+      overnight_zip_code: v.overnightZipCode,
+    };
     let assetId = match?.id;
     if (!assetId) {
-      const created = await tx.query<{id:string}>(
+      const created = await tx.query<{ id: string }>(
         "INSERT INTO client_assets (client_id,kind,label) VALUES ($1,'VEHICLE',$2) RETURNING id",
-        [scope.client_id,asset.label],
+        [scope.client_id, asset.label],
       );
       assetId = created.rows[0].id;
       const entries = Object.entries(values);
       await tx.query(
-        `INSERT INTO asset_vehicles (asset_id,${entries.map(([k])=>k).join(",")}) VALUES ($1,${entries.map((_,j)=>`$${j+2}`).join(",")})`,
-        [assetId,...entries.map(([,val])=>val ?? null)],
+        `INSERT INTO asset_vehicles (asset_id,${entries.map(([k]) => k).join(",")}) VALUES ($1,${entries.map((_, j) => `$${j + 2}`).join(",")})`,
+        [assetId, ...entries.map(([, val]) => val ?? null)],
       );
     } else {
-      await applyProvidedFields(tx,"asset_vehicles","asset_id",assetId,values);
-      await tx.query("UPDATE client_assets SET label=$2,updated_at=now() WHERE id=$1 AND label IS DISTINCT FROM $2", [assetId,asset.label]);
+      await applyProvidedFields(
+        tx,
+        "asset_vehicles",
+        "asset_id",
+        assetId,
+        values,
+      );
+      await tx.query(
+        "UPDATE client_assets SET label=$2,updated_at=now() WHERE id=$1 AND label IS DISTINCT FROM $2",
+        [assetId, asset.label],
+      );
     }
     const proposalValues = [
-      i.opportunityId,scope.client_id,p.proposalNumber,p.quoteNumber,contract.insurer_id,contract.susep_id,
-      p.planName,p.requestedOn ? p.requestedOn+"T00:00:00-03:00" : null,p.startsOn,p.endsOn,p.operationType,
-      p.bonusClass,p.grossPremium,p.netPremium,p.insuredPaymentMethod,p.insuredPaymentInstallments,source,sourceId,
+      i.opportunityId,
+      scope.client_id,
+      p.proposalNumber,
+      p.quoteNumber,
+      contract.insurer_id,
+      contract.susep_id,
+      p.planName,
+      p.requestedOn ? p.requestedOn + "T00:00:00-03:00" : null,
+      p.startsOn,
+      p.endsOn,
+      p.operationType,
+      p.bonusClass,
+      p.grossPremium,
+      p.netPremium,
+      p.insuredPaymentMethod,
+      p.insuredPaymentInstallments,
+      source,
+      sourceId,
     ];
     let proposalId = previous?.id;
     if (proposalId) {
-      const links = await tx.query<{asset_id:string}>("SELECT asset_id FROM proposal_assets WHERE proposal_id=$1",[proposalId]);
-      if (links.rows.some((link)=>link.asset_id!==assetId)) conflict("proposta_vinculada_a_outro_bem");
+      const links = await tx.query<{ asset_id: string }>(
+        "SELECT asset_id FROM proposal_assets WHERE proposal_id=$1",
+        [proposalId],
+      );
+      if (links.rows.some((link) => link.asset_id !== assetId))
+        conflict("proposta_vinculada_a_outro_bem");
       await tx.query(
         `UPDATE proposals SET quote_number=COALESCE($4,quote_number),
          contracted_enterprise_insurer_id=$5,contracted_susep_id=$6,plan_name=COALESCE($7,plan_name),
@@ -200,55 +322,89 @@ export async function persistProposalMovement(input: ProposalMovement) {
          net_premium=COALESCE($14::numeric,net_premium),insured_payment_method=COALESCE($15,insured_payment_method),
          insured_payment_installments=COALESCE($16::integer,insured_payment_installments),updated_at=now()
          WHERE opportunity_id=$1 AND client_id=$2 AND proposal_number=$3 AND source_system=$17 AND source_external_id=$18 AND id=$19`,
-        [...proposalValues,proposalId],
+        [...proposalValues, proposalId],
       );
     } else {
-      const created = await tx.query<{id:string}>(
+      const created = await tx.query<{ id: string }>(
         `INSERT INTO proposals (opportunity_id,client_id,proposal_number,quote_number,
          contracted_enterprise_insurer_id,contracted_susep_id,plan_name,requested_at,starts_on,ends_on,
          operation_type,bonus_class,gross_premium,net_premium,insured_payment_method,insured_payment_installments,
          source_system,source_external_id,status)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id`,
-        [...proposalValues,awaiting],
+        [...proposalValues, awaiting],
       );
-      proposalId=created.rows[0].id;
+      proposalId = created.rows[0].id;
     }
     await tx.query(
       `INSERT INTO proposal_assets (proposal_id,client_id,asset_id,relation_type,asset_snapshot)
        VALUES ($1,$2,$3,'segurado',$4::jsonb)
        ON CONFLICT (proposal_id,asset_id,relation_type) DO UPDATE SET asset_snapshot=EXCLUDED.asset_snapshot`,
-      [proposalId,scope.client_id,assetId,JSON.stringify(asset)],
+      [proposalId, scope.client_id, assetId, JSON.stringify(asset)],
     );
     // A normalized movement is the complete proposal snapshot for these collections.
-    await tx.query("DELETE FROM proposal_participants WHERE proposal_id=$1",[proposalId]);
+    await tx.query("DELETE FROM proposal_participants WHERE proposal_id=$1", [
+      proposalId,
+    ]);
     for (const participant of participants) {
       await tx.query(
         `INSERT INTO proposal_participants (proposal_id,client_id,role,name_snapshot,document_snapshot,details_snapshot)
          VALUES ($1,$2,$3,$4,$5,$6::jsonb)`,
-        [proposalId,scope.client_id,participant.role,participant.nameSnapshot,participant.documentSnapshot,JSON.stringify(participant.detailsSnapshot)],
+        [
+          proposalId,
+          scope.client_id,
+          participant.role,
+          participant.nameSnapshot,
+          participant.documentSnapshot,
+          JSON.stringify(participant.detailsSnapshot),
+        ],
       );
     }
-    await tx.query("DELETE FROM proposal_coverages WHERE proposal_id=$1",[proposalId]);
+    await tx.query("DELETE FROM proposal_coverages WHERE proposal_id=$1", [
+      proposalId,
+    ]);
     for (const coverage of coverages) {
       await tx.query(
         `INSERT INTO proposal_coverages (proposal_id,description,insured_limit,deductible,premium,extra_details)
          VALUES ($1,$2,$3,$4,$5,$6::jsonb)`,
-        [proposalId,coverage.description,coverage.insuredLimit,coverage.deductible,coverage.premium,JSON.stringify(coverage.extraDetails)],
+        [
+          proposalId,
+          coverage.description,
+          coverage.insuredLimit,
+          coverage.deductible,
+          coverage.premium,
+          JSON.stringify(coverage.extraDetails),
+        ],
       );
     }
     await tx.query(
       `INSERT INTO proposal_product_details (proposal_id,product,fields)
        VALUES ($1,$2,$3::jsonb) ON CONFLICT (proposal_id) DO UPDATE SET
        product=EXCLUDED.product, fields=proposal_product_details.fields || jsonb_strip_nulls(EXCLUDED.fields)`,
-      [proposalId,i.product,JSON.stringify(productDetails)],
+      [proposalId, i.product, JSON.stringify(productDetails)],
     );
     await tx.query(
       `INSERT INTO proposal_status_history (proposal_id,from_status,to_status,origin,occurred_at,reason)
-       VALUES ($1,$2,$3,$4,$5,$6)`,[proposalId,previous?.status ?? null,awaiting,source,occurred,previous ? "Dados da proposta atualizados pelo Goalfy" : null],
+       VALUES ($1,$2,$3,$4,$5,$6)`,
+      [
+        proposalId,
+        previous?.status ?? null,
+        awaiting,
+        source,
+        occurred,
+        previous ? "Dados da proposta atualizados pelo Goalfy" : null,
+      ],
     );
-    await tx.query("UPDATE integration_events SET status='processado',processed_at=now() WHERE id=$1",[event.rows[0].id]);
+    await tx.query(
+      "UPDATE integration_events SET status='processado',processed_at=now() WHERE id=$1",
+      [event.rows[0].id],
+    );
     await tx.query("COMMIT");
-    return {status:previous ? "atualizado" as const : "criado" as const,proposalId,assetId,clientId:scope.client_id};
+    return {
+      status: previous ? ("atualizado" as const) : ("criado" as const),
+      proposalId,
+      assetId,
+      clientId: scope.client_id,
+    };
   } catch (error) {
     await tx.query("ROLLBACK");
     throw error;

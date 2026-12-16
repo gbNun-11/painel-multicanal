@@ -3,7 +3,10 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
 import { proposalMovementSchema } from "@/src/integrations/goalfy/proposal-movement-schema";
-import { MovementConflict, persistProposalMovement } from "@/src/services/goalfy/persist-proposal-movement";
+import {
+  MovementConflict,
+  persistProposalMovement,
+} from "@/src/services/goalfy/persist-proposal-movement";
 
 export const runtime = "nodejs";
 
@@ -37,12 +40,16 @@ async function readBody(request: NextRequest): Promise<unknown> {
 
 export async function POST(request: NextRequest) {
   const secret = process.env.GOALFY_MOVEMENTS_API_KEY?.trim();
-  if (!secret || secret.length < 32) return json({ error: "integracao_nao_configurada" }, 503);
+  if (!secret || secret.length < 32)
+    return json({ error: "integracao_nao_configurada" }, 503);
   const supplied = request.headers.get("authorization") ?? "";
   if (!timingSafeEqual(digest(supplied), digest("Bearer " + secret))) {
     return json({ error: "nao_autorizado" }, 401);
   }
-  if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json")
+  if (
+    request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !==
+    "application/json"
+  )
     return json({ error: "content_type_invalido" }, 415);
   let body: unknown;
   try {
@@ -53,19 +60,32 @@ export async function POST(request: NextRequest) {
       : json({ error: "json_invalido" }, 400);
   }
   // n8n sends one normalized item. Also accept its one-element array wrapper.
-  const parsed = proposalMovementSchema.safeParse(Array.isArray(body) && body.length === 1 ? body[0] : body);
-  if (!parsed.success) return json({
-    error: "payload_invalido",
-    fields: parsed.error.issues.map((issue) => issue.path.join(".")),
-  }, 422);
+  const parsed = proposalMovementSchema.safeParse(
+    Array.isArray(body) && body.length === 1 ? body[0] : body,
+  );
+  if (!parsed.success)
+    return json(
+      {
+        error: "payload_invalido",
+        fields: parsed.error.issues.map((issue) => issue.path.join(".")),
+      },
+      422,
+    );
   try {
     const result = await persistProposalMovement(parsed.data);
-    return json({ success: true, ...result }, result.status === "criado" ? 201 : 200);
+    return json(
+      { success: true, ...result },
+      result.status === "criado" ? 201 : 200,
+    );
   } catch (error) {
-    if (error instanceof MovementConflict) return json({ error: error.code }, 409);
+    if (error instanceof MovementConflict)
+      return json({ error: error.code }, 409);
     // Never log request body, CPF or SQL parameter values.
     console.error("[GOALFY MOVEMENTS] Falha de persistência", {
-      code: error && typeof error === "object" && "code" in error ? error.code : "internal",
+      code:
+        error && typeof error === "object" && "code" in error
+          ? error.code
+          : "internal",
     });
     return json({ error: "falha_persistencia" }, 500);
   }
