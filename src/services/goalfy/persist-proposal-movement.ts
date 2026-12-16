@@ -21,10 +21,10 @@ type Values = Record<string, string | number | null | undefined>;
 async function applyProvidedFields(tx: PoolClient, table: "clients" | "asset_vehicles", key: "id" | "asset_id", id: string, values: Values) {
   const entries = Object.entries(values).filter(([, value]) => value != null);
   if (!entries.length) return;
-  const assignments = entries.map(([column], i) => `${column} = ${i + 2}`);
+  const assignments = entries.map(([column], i) => `${column} = $${i + 2}`);
   if (table === "clients") assignments.push("updated_at = now()");
   await tx.query(
-    `UPDATE ${table} SET ${assignments.join(", ")} WHERE ${key} = $1 AND (${entries.map(([column], i) => `${column} IS DISTINCT FROM ${i + 2}`).join(" OR ")})`,
+    `UPDATE ${table} SET ${assignments.join(", ")} WHERE ${key} = $1 AND (${entries.map(([column], i) => `${column} IS DISTINCT FROM $${i + 2}`).join(" OR ")})`,
     [id, ...entries.map(([, value]) => value)],
   );
 }
