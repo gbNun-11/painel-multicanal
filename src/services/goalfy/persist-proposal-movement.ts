@@ -11,7 +11,7 @@ export class MovementConflict extends Error {
   }
 }
 
-const conflict = (code: string): never => { throw new MovementConflict(code); };
+function conflict(code: string): never { throw new MovementConflict(code); }
 const source = "GOALFY";
 const awaiting = "aguardando_apolice";
 type Values = Record<string, string | number | null | undefined>;

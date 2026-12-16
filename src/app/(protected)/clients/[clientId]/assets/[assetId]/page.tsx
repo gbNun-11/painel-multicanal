@@ -18,6 +18,7 @@ import {
   PageHeaderContent,
   PageTitle,
 } from "@/src/components/ui/page-container";
+import { getInsuranceStatus, type InsuranceStatusTone } from "@/src/constants/insurance-status";
 import { getClientAssetDetail } from "@/src/data/clients/get-client-asset-detail";
 import { formatDate as formatTimestampDate, formatDateTime } from "@/src/utils/date-formatters";
 
@@ -45,9 +46,24 @@ const detailText = (value: unknown): string | null =>
   typeof value === "string" && value.trim() ? value :
     typeof value === "number" && Number.isFinite(value) ? String(value) : null;
 
+const statusColors: Record<InsuranceStatusTone, string> = {
+  yellow: "bg-yellow-500", red: "bg-red-500",
+  green: "bg-green-500", neutral: "bg-muted-foreground",
+};
+
+function ProposalStatus({ proposal, policy }: { proposal: string | null; policy: string | null }) {
+  const status = getInsuranceStatus(proposal, policy);
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium">
+      <span aria-hidden="true" className={`size-2.5 rounded-full ${statusColors[status.tone]}`} />
+      {status.label}
+    </span>
+  );
+}
+
 function Detail({ label, value }: { label: string; value: string }) {
   return (
-    <div className="min-w-0 space-y-1">
+    <div className="min-w-0 space-y-0.5">
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="wrap-break-word text-sm font-medium">{value}</dd>
     </div>
@@ -116,7 +132,7 @@ export default async function ClientAssetDetailPage({
           </dl>
         </section>
 
-        <section className="mt-4 rounded-lg border bg-card p-5">
+        <section className="mt-4 border-t pt-5">
           <h2 className="mb-5 flex items-center gap-2 font-semibold">
             <ShieldCheckIcon className="size-4 text-muted-foreground" />
             Propostas e apólices
@@ -144,51 +160,30 @@ export default async function ClientAssetDetailPage({
                 );
 
                 return (
-                  <article key={proposal.id} className="rounded-lg border p-4">
+                  <article key={proposal.id} className="rounded-lg border bg-card p-4 sm:p-5">
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                       <h3 className="font-medium">
                         Proposta {present(proposal.proposalNumber)}
                       </h3>
-                      <Badge variant="outline">{proposal.status}</Badge>
+                      <ProposalStatus proposal={proposal.status} policy={proposal.policyStatus} />
                     </div>
 
                     <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                      <Detail label="Orçamento" value={present(proposal.quoteNumber)} />
-                      <Detail label="Plano" value={present(proposal.planName)} />
                       <Detail label="Seguradora contratada" value={present(proposal.contractedInsurerName)} />
                       <Detail label="SUSEP da contratação" value={present(proposal.contractedSusepCode)} />
+                      <Detail label="Plano" value={present(proposal.planName)} />
                       <Detail label="Envio da proposta" value={formatTimestampDate(proposal.requestedAt)} />
-                      <Detail label="Classe de bônus" value={present(proposal.bonusClass)} />
-                      <Detail
-                        label="Operação"
-                        value={present(proposal.operationType)}
-                      />
-                      <Detail
-                        label="Início da vigência"
-                        value={formatDate(proposal.startsOn)}
-                      />
-                      <Detail
-                        label="Fim da vigência"
-                        value={formatDate(proposal.endsOn)}
-                      />
-                      <Detail
-                        label="Prêmio total"
-                        value={formatMoney(proposal.grossPremium)}
-                      />
-                      <Detail
-                        label="Prêmio líquido"
-                        value={formatMoney(proposal.netPremium)}
-                      />
-                      <Detail
-                        label="Pagamento"
-                        value={present(proposal.paymentMethod)}
-                      />
-                      <Detail
-                        label="Parcelas"
-                        value={present(proposal.paymentInstallments)}
-                      />
+                      <Detail label="Início da vigência" value={formatDate(proposal.startsOn)} />
+                      <Detail label="Fim da vigência" value={formatDate(proposal.endsOn)} />
+                      <Detail label="Prêmio total" value={formatMoney(proposal.grossPremium)} />
+                      <Detail label="Prêmio líquido" value={formatMoney(proposal.netPremium)} />
                       <Detail label="Comissão negociada" value={commission === null ? "Não informado" : `${commission.replace(/%$/, "")}%`} />
-                      {detailText(productDetails?.region) && <Detail label="Região" value={present(detailText(productDetails?.region))} />}
+                      <Detail label="Classe de bônus" value={present(proposal.bonusClass)} />
+                      <Detail label="Parcelas" value={present(proposal.paymentInstallments)} />
+                      <Detail label="Região" value={present(detailText(productDetails?.region))} />
+                      <Detail label="Orçamento" value={present(proposal.quoteNumber)} />
+                      <Detail label="Operação" value={present(proposal.operationType)} />
+                      <Detail label="Pagamento" value={present(proposal.paymentMethod)} />
                       {detailText(productDetails?.validityDescription) && <Detail label="Descrição da vigência" value={present(detailText(productDetails?.validityDescription))} />}
                       {detailText(productDetails?.observations) && <Detail label="Observações da proposta" value={present(detailText(productDetails?.observations))} />}
                       {proposal.statusReason && (
@@ -204,7 +199,7 @@ export default async function ClientAssetDetailPage({
                         <h4 className="mb-3 text-sm font-semibold">Participantes</h4>
                         <div className="space-y-3">
                           {participants.map((participant) => (
-                            <dl key={participant.id} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                            <dl key={participant.id} className="grid gap-3 sm:grid-cols-2">
                               <Detail label="Papel" value={participant.role === "condutor_principal" ? "Condutor principal" : participant.role} />
                               <Detail label="Nome" value={present(participant.name)} />
                               <Detail label="Documento" value={present(participant.document)} />
@@ -220,18 +215,30 @@ export default async function ClientAssetDetailPage({
                         <h4 className="mb-3 text-sm font-semibold">
                           Coberturas da proposta
                         </h4>
-                        <div className="space-y-2">
-                          {coverages.map((coverage, index) => (
-                            <dl
-                              key={index}
-                              className="grid gap-2 rounded-md border p-3 text-xs sm:grid-cols-2 lg:grid-cols-4"
-                            >
-                              <Detail label={detailText(coverage.extraDetails?.group) ?? "Cobertura"} value={coverage.description} />
-                              <Detail label="Limite" value={detailText(coverage.extraDetails?.limitDescription) ?? formatMoney(coverage.insuredLimit)} />
-                              <Detail label="Franquia" value={detailText(coverage.extraDetails?.deductibleDescription) ?? formatMoney(coverage.deductible)} />
-                              <Detail label="Prêmio" value={formatMoney(coverage.premium)} />
-                            </dl>
-                          ))}
+                        <div className="overflow-x-auto rounded-md border">
+                          <table className="w-full min-w-[580px] text-left text-sm">
+                            <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
+                              <tr>
+                                <th scope="col" className="px-3 py-2 font-medium">Cobertura</th>
+                                <th scope="col" className="px-3 py-2 font-medium">Limite</th>
+                                <th scope="col" className="px-3 py-2 font-medium">Franquia</th>
+                                <th scope="col" className="px-3 py-2 text-right font-medium">Prêmio</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y">
+                              {coverages.map((coverage) => (
+                                <tr key={coverage.id}>
+                                  <td className="px-3 py-3">
+                                    <div className="font-medium">{coverage.description}</div>
+                                    {detailText(coverage.extraDetails?.group) && <div className="text-xs text-muted-foreground">{detailText(coverage.extraDetails?.group)}</div>}
+                                  </td>
+                                  <td className="px-3 py-3">{detailText(coverage.extraDetails?.limitDescription) ?? formatMoney(coverage.insuredLimit)}</td>
+                                  <td className="px-3 py-3">{detailText(coverage.extraDetails?.deductibleDescription) ?? formatMoney(coverage.deductible)}</td>
+                                  <td className="px-3 py-3 text-right tabular-nums">{formatMoney(coverage.premium)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
                         </div>
                       </div>
                     )}
@@ -242,9 +249,7 @@ export default async function ClientAssetDetailPage({
                           <h4 className="text-sm font-semibold">
                             Apólice {present(proposal.policyNumber)}
                           </h4>
-                          <Badge variant="outline">
-                            {present(proposal.policyStatus)}
-                          </Badge>
+                          <ProposalStatus proposal={null} policy={proposal.policyStatus} />
                         </div>
                         <dl className="grid gap-3 sm:grid-cols-3">
                           <Detail
