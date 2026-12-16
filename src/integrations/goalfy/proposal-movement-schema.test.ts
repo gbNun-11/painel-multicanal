@@ -111,3 +111,15 @@ test("allows later minutes and first movements", () => {
   assert.equal(isSameOrOlderMovement(last, new Date("2026-12-16T10:46:00-03:00")), false);
   assert.equal(isSameOrOlderMovement(null, last), false);
 });
+
+test("accepts the original bonification product normalized from Goalfy Lead Bonif", () => {
+  const input = fixture();
+  input.integration.product = "AUTOMOVEL BONIFICACAO";
+  assert.equal(proposalMovementSchema.parse(input).integration.product, "AUTOMOVEL BONIFICACAO");
+});
+
+test("continues to reject unsupported product names", () => {
+  const input = fixture();
+  input.integration.product = "MOTO BONIFICACAO";
+  assert.equal(proposalMovementSchema.safeParse(input).success, false);
+});
