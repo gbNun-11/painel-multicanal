@@ -1,5 +1,6 @@
 "use client";
 
+import type { RowSelectionState } from "@tanstack/react-table";
 import {
   BikeIcon,
   CarFrontIcon,
@@ -67,7 +68,7 @@ export default function ClientAssetTable({
   const selectedItem = canEdit
     ? items.find((item) => item.id === selectedId)
     : undefined;
-  const rowSelection = useMemo(
+  const rowSelection = useMemo<RowSelectionState>(
     () => (selectedItem ? { [selectedItem.id]: true } : {}),
     [selectedItem],
   );
