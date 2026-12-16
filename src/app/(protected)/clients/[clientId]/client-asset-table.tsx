@@ -124,11 +124,11 @@ export default function ClientAssetTable({
             <col className="w-37.5" />
             {/* The name/model/identification takes all remaining width. */}
             <col />
-            <col className="w-[150px]" />
-            <col className="w-[190px]" />
-            <col className="w-[90px]" />
-            <col className="w-[90px]" />
-            <col className="w-[100px]" />
+            <col className="w-37.5" />
+            <col className="w-47.5" />
+            <col className="w-37.5" />
+            <col className="w-37.5" />
+            <col className="w-47.5" />
             <col className="w-12" />
           </colgroup>
         }
