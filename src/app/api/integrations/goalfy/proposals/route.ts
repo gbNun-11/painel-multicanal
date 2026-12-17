@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
 import { proposalMovementSchema } from "@/src/integrations/goalfy/proposal-movement-schema";
+import { proposalPendingMovementSchema } from "@/src/integrations/goalfy/proposal-pending-movement";
 import {
   MovementConflict,
   persistProposalMovement,
@@ -60,9 +61,17 @@ export async function POST(request: NextRequest) {
       : json({ error: "json_invalido" }, 400);
   }
   // n8n sends one normalized item. Also accept its one-element array wrapper.
-  const parsed = proposalMovementSchema.safeParse(
-    Array.isArray(body) && body.length === 1 ? body[0] : body,
-  );
+  const item: unknown = Array.isArray(body) && body.length === 1 ? body[0] : body;
+  const integration =
+    item && typeof item === "object" && "integration" in item
+      ? item.integration
+      : null;
+  const schema =
+    integration && typeof integration === "object" &&
+    "stageName" in integration && integration.stageName === "issuance_pending"
+      ? proposalPendingMovementSchema
+      : proposalMovementSchema;
+  const parsed = schema.safeParse(item);
   if (!parsed.success)
     return json(
       {

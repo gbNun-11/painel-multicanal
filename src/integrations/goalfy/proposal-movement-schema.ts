@@ -9,7 +9,7 @@ const date = z.iso.date().nullable();
 const money = z.string().regex(/^\d{1,16}\.\d{2}$/).nullable();
 const year = z.number().int().min(1886).max(9999).nullable();
 const zip = z.string().regex(/^\d{8}$/).nullable();
-const integration = z.strictObject({
+export const proposalIntegrationSchema = z.strictObject({
   source: z.literal("GOALFY"),
   event: z.literal("card_moved"),
   enterprise: z.enum(["ICX", "INRI"]),
@@ -24,7 +24,7 @@ const integration = z.strictObject({
 });
 
 export const proposalMovementSchema = z.strictObject({
-  integration,
+  integration: proposalIntegrationSchema,
   client: z.strictObject({
     name: text, personType: z.enum(["PF", "PJ"]), document: text,
     phone: z.string().regex(/^\d{8,15}$/).nullable(),

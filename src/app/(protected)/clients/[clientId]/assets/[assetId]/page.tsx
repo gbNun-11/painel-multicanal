@@ -153,6 +153,12 @@ export default async function ClientAssetDetailPage({
                   (participant) => participant.proposalId === proposal.id,
                 );
                 const productDetails = proposal.productDetails;
+                const isPending = proposal.status === "pendencia_na_emissao" && !proposal.policyId;
+                const rawReasons = productDetails?.pendingReasons;
+                const pendingReasons = isPending && Array.isArray(rawReasons)
+                  ? rawReasons.filter((reason): reason is string => typeof reason === "string" && !!reason.trim())
+                  : [];
+                const pendingObservations = isPending ? detailText(productDetails?.pendingObservations) : null;
                 const commission = detailText(productDetails?.negotiatedCommissionPercent);
 
                 const policyCoverages = detail.policyCoverages.filter(
@@ -186,13 +192,32 @@ export default async function ClientAssetDetailPage({
                       <Detail label="Pagamento" value={present(proposal.paymentMethod)} />
                       {detailText(productDetails?.validityDescription) && <Detail label="Descrição da vigência" value={present(detailText(productDetails?.validityDescription))} />}
                       {detailText(productDetails?.observations) && <Detail label="Observações da proposta" value={present(detailText(productDetails?.observations))} />}
-                      {proposal.statusReason && (
+                      {proposal.statusReason && !(isPending && pendingReasons.length > 0) && (
                         <Detail
                           label="Motivo do status"
                           value={proposal.statusReason}
                         />
                       )}
                     </dl>
+
+                    {isPending && (pendingReasons.length > 0 || pendingObservations) && (
+                      <div className="mt-4 border-t pt-4">
+                        <h4 className="mb-3 text-sm font-semibold">Motivos da pendência</h4>
+                        <ul className="space-y-2 text-sm">
+                          {pendingReasons.map((reason) => (
+                            <li key={reason} className="flex items-start gap-2">
+                              <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-yellow-500" />
+                              <span className="wrap-break-word">{reason}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        {pendingObservations && (
+                          <p className="mt-3 whitespace-pre-wrap wrap-break-word text-sm text-muted-foreground">
+                            {pendingObservations}
+                          </p>
+                        )}
+                      </div>
+                    )}
 
                     {participants.length > 0 && (
                       <div className="mt-4 border-t pt-4">
@@ -323,6 +348,9 @@ export default async function ClientAssetDetailPage({
                   <p className="text-xs text-muted-foreground">
                     {formatDateTime(event.occurredAt)}
                   </p>
+                  {event.toStatus === "pendencia_na_emissao" && event.reason && (
+                    <p className="mt-1 whitespace-pre-wrap wrap-break-word text-xs text-muted-foreground">{event.reason}</p>
+                  )}
                 </div>
               ))}
             </div>

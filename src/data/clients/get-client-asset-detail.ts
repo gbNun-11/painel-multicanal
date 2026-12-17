@@ -237,6 +237,7 @@ export const getClientAssetDetail = async (
               proposalId: proposalStatusHistoryTable.proposalId,
               fromStatus: proposalStatusHistoryTable.fromStatus,
               toStatus: proposalStatusHistoryTable.toStatus,
+              reason: proposalStatusHistoryTable.reason,
               occurredAt: proposalStatusHistoryTable.occurredAt,
             })
             .from(proposalStatusHistoryTable)
