@@ -6,6 +6,13 @@ import { pool } from "@/src/db";
 import { resolveContractedInsurance } from "@/src/integrations/goalfy/contracted-insurance";
 import { isSameOrOlderMovement } from "@/src/integrations/goalfy/movement-revision";
 import type { ProposalMovement } from "@/src/integrations/goalfy/proposal-movement-schema";
+import {
+  acceptsProposalRevision,
+  awaitingProposalStatus,
+  pendingProposalStatus,
+  pendingReasonText,
+  type ProposalPendingMovement,
+} from "@/src/integrations/goalfy/proposal-pending-movement";
 
 export class MovementConflict extends Error {
   constructor(public readonly code: string) {
@@ -17,7 +24,7 @@ function conflict(code: string): never {
   throw new MovementConflict(code);
 }
 const source = "GOALFY";
-const awaiting = "aguardando_apolice";
+const awaiting = awaitingProposalStatus;
 type Values = Record<string, string | number | null | undefined>;
 
 // Names are supplied only by static maps in this module; values are parameters.
@@ -38,21 +45,14 @@ async function applyProvidedFields(
   );
 }
 
-export async function persistProposalMovement(input: ProposalMovement) {
+export async function persistProposalMovement(
+  input: ProposalMovement | ProposalPendingMovement,
+) {
   const tx = await pool.connect();
-  const {
-    integration: i,
-    client: c,
-    proposal: p,
-    asset,
-    participants,
-    coverages,
-    productDetails,
-  } = input;
-  const v = asset.vehicle;
+  const i = input.integration;
   const payload = JSON.stringify(input);
   const occurred = new Date(i.occurredAt);
-  const sourceId = [i.enterprise, i.admId, p.proposalNumber].join(":");
+  const sourceId = [i.enterprise, i.admId, input.proposal.proposalNumber].join(":");
   try {
     await tx.query("BEGIN");
     // Lock the card BEFORE deduplication to serialize corrections and retries.
@@ -74,10 +74,11 @@ export async function persistProposalMovement(input: ProposalMovement) {
     const lastMovement = await tx.query<{ latest: Date | null }>(
       `SELECT max((payload->'integration'->>'occurredAt')::timestamptz) AS latest
        FROM integration_events
-       WHERE source=$1 AND status='processado' AND kind=$2
-       AND payload->'integration'->>'enterprise'=$3
-       AND payload->'integration'->>'admId'=$4`,
-      [source, i.stageName, i.enterprise, i.admId],
+       WHERE source=$1 AND status='processado'
+       AND kind IN ('data_proposal','issuance_pending')
+       AND payload->'integration'->>'enterprise'=$2
+       AND payload->'integration'->>'admId'=$3`,
+      [source, i.enterprise, i.admId],
     );
     if (isSameOrOlderMovement(lastMovement.rows[0]?.latest, occurred))
       conflict("movimentacao_antiga");
@@ -131,8 +132,9 @@ export async function persistProposalMovement(input: ProposalMovement) {
           ].includes(enterpriseName);
     if (
       !enterpriseMatches ||
-      scope.document !== c.document ||
-      scope.person_type !== c.personType ||
+      ("client" in input &&
+        (scope.document !== input.client.document ||
+          scope.person_type !== input.client.personType)) ||
       scope.external_id !== i.externalId ||
       scope.product !== i.product
     )
@@ -160,32 +162,25 @@ export async function persistProposalMovement(input: ProposalMovement) {
         ))
     )
       conflict("cartao_comercial_incompativel");
-    const contracts = await tx.query<{ insurer_id: string; susep_id: string }>(
-      `SELECT ei.id AS insurer_id, s.id AS susep_id
-       FROM enterprise_insurers ei JOIN insurers n ON n.id=ei.insurer_id
-       JOIN enterprise_insurer_suseps s ON s.enterprise_insurer_id=ei.id
-       WHERE ei.enterprise_id=$1 AND upper(btrim(n.name))=upper(btrim($2))
-       AND upper(btrim(s.code))=upper(btrim($3))`,
-      [scope.enterprise_id, p.insurerName, p.susepCode],
-    );
-    const contract = resolveContractedInsurance(contracts.rows, p);
     const existing = await tx.query<{
       id: string;
       status: string;
+      proposal_number: string | null;
       source_system: string | null;
       source_external_id: string | null;
     }>(
-      `SELECT id,status,source_system,source_external_id FROM proposals
+      `SELECT id,status,proposal_number,source_system,source_external_id FROM proposals
        WHERE opportunity_id=$1 AND (proposal_number=$2 OR (source_system=$3 AND source_external_id=$4))
        FOR UPDATE`,
-      [i.opportunityId, p.proposalNumber, source, sourceId],
+      [i.opportunityId, input.proposal.proposalNumber, source, sourceId],
     );
     if (existing.rows.length > 1) conflict("proposta_ambigua");
     const previous = existing.rows[0];
     if (
       previous &&
       (previous.source_system !== source ||
-        previous.source_external_id !== sourceId)
+        previous.source_external_id !== sourceId ||
+        previous.proposal_number !== input.proposal.proposalNumber)
     )
       conflict("proposta_existente_sem_vinculo_goalfy");
     if (previous) {
@@ -196,7 +191,7 @@ export async function persistProposalMovement(input: ProposalMovement) {
       const latest = history.rows[0]?.latest;
       if (isSameOrOlderMovement(latest, occurred))
         conflict("movimentacao_antiga");
-      if (previous.status !== awaiting)
+      if (!acceptsProposalRevision(previous.status))
         conflict("status_proposta_incompativel");
       const policy = await tx.query(
         "SELECT id FROM policies WHERE proposal_id=$1",
@@ -204,6 +199,62 @@ export async function persistProposalMovement(input: ProposalMovement) {
       );
       if (policy.rows.length) conflict("proposta_ja_possui_apolice");
     }
+    if (!("client" in input)) {
+      // A status-only event cannot establish an administrative card binding.
+      if (!previous) conflict("proposta_nao_encontrada");
+      const initial = await tx.query(
+        `SELECT id FROM integration_events
+         WHERE source=$1 AND status='processado' AND kind='data_proposal'
+         AND payload->'integration'->>'enterprise'=$2
+         AND payload->'integration'->>'admId'=$3
+         AND payload->'integration'->>'opportunityId'=$4
+         AND payload->'integration'->>'comId'=$5
+         AND payload->'integration'->>'externalId'=$6
+         AND payload->'integration'->>'product'=$7
+         AND payload->'proposal'->>'proposalNumber'=$8 LIMIT 1`,
+        [source, i.enterprise, i.admId, i.opportunityId, i.comId,
+          i.externalId, i.product, input.proposal.proposalNumber],
+      );
+      if (!initial.rows.length) conflict("proposta_existente_sem_vinculo_goalfy");
+
+      const reason = pendingReasonText(input.proposal);
+      await tx.query(
+        "UPDATE proposals SET status=$2,status_reason=$3,updated_at=now() WHERE id=$1",
+        [previous.id, pendingProposalStatus, reason],
+      );
+      await tx.query(
+        `INSERT INTO proposal_product_details (proposal_id,product,fields)
+         VALUES ($1,$2,$3::jsonb) ON CONFLICT (proposal_id) DO UPDATE SET
+         fields=proposal_product_details.fields || EXCLUDED.fields`,
+        [previous.id, i.product, JSON.stringify({
+          pendingReasons: input.proposal.reasons,
+          pendingObservations: input.proposal.observations,
+        })],
+      );
+      await tx.query(
+        `INSERT INTO proposal_status_history (proposal_id,from_status,to_status,origin,occurred_at,reason)
+         VALUES ($1,$2,$3,$4,$5,$6)`,
+        [previous.id, previous.status, pendingProposalStatus, source, occurred, reason],
+      );
+      await tx.query(
+        "UPDATE integration_events SET status='processado',processed_at=now() WHERE id=$1",
+        [event.rows[0].id],
+      );
+      await tx.query("COMMIT");
+      return { status: "atualizado" as const, proposalId: previous.id, clientId: scope.client_id };
+    }
+
+    const { client: c, proposal: p, asset, participants, coverages, productDetails } = input;
+    const v = asset.vehicle;
+    const contracts = await tx.query<{ insurer_id: string; susep_id: string }>(
+      `SELECT ei.id AS insurer_id, s.id AS susep_id
+       FROM enterprise_insurers ei JOIN insurers n ON n.id=ei.insurer_id
+       JOIN enterprise_insurer_suseps s ON s.enterprise_insurer_id=ei.id
+       WHERE ei.enterprise_id=$1 AND upper(btrim(n.name))=upper(btrim($2))
+       AND upper(btrim(s.code))=upper(btrim($3))`,
+      [scope.enterprise_id, p.insurerName, p.susepCode],
+    );
+    const contract = resolveContractedInsurance(contracts.rows, p);
     // The authenticated, validated movement can correct populated values.
     // A null from the normalizer is not proof of an intentional deletion.
     await applyProvidedFields(tx, "clients", "id", scope.client_id, {
@@ -320,7 +371,8 @@ export async function persistProposalMovement(input: ProposalMovement) {
          ends_on=COALESCE($10::date,ends_on),operation_type=COALESCE($11,operation_type),
          bonus_class=COALESCE($12,bonus_class),gross_premium=COALESCE($13::numeric,gross_premium),
          net_premium=COALESCE($14::numeric,net_premium),insured_payment_method=COALESCE($15,insured_payment_method),
-         insured_payment_installments=COALESCE($16::integer,insured_payment_installments),updated_at=now()
+         insured_payment_installments=COALESCE($16::integer,insured_payment_installments),
+         status='aguardando_apolice',status_reason=NULL,updated_at=now()
          WHERE opportunity_id=$1 AND client_id=$2 AND proposal_number=$3 AND source_system=$17 AND source_external_id=$18 AND id=$19`,
         [...proposalValues, proposalId],
       );
@@ -379,7 +431,7 @@ export async function persistProposalMovement(input: ProposalMovement) {
     await tx.query(
       `INSERT INTO proposal_product_details (proposal_id,product,fields)
        VALUES ($1,$2,$3::jsonb) ON CONFLICT (proposal_id) DO UPDATE SET
-       product=EXCLUDED.product, fields=proposal_product_details.fields || jsonb_strip_nulls(EXCLUDED.fields)`,
+       product=EXCLUDED.product, fields=(proposal_product_details.fields - 'pendingReasons' - 'pendingObservations') || jsonb_strip_nulls(EXCLUDED.fields)`,
       [proposalId, i.product, JSON.stringify({ ...productDetails, ...contract.snapshot })],
     );
     await tx.query(
@@ -391,7 +443,9 @@ export async function persistProposalMovement(input: ProposalMovement) {
         awaiting,
         source,
         occurred,
-        previous ? "Dados da proposta atualizados pelo Goalfy" : null,
+        previous?.status === pendingProposalStatus
+          ? "Pendência regularizada pelo Goalfy"
+          : previous ? "Dados da proposta atualizados pelo Goalfy" : null,
       ],
     );
     await tx.query(
