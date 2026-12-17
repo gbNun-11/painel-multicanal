@@ -6,32 +6,17 @@ import Link from "next/link";
 
 import { Checkbox } from "@/src/components/ui/checkbox";
 import type { DataTableFeatures } from "@/src/components/ui/data-table-features";
-import { ToneStatusBadge } from "@/src/components/ui/status-badge";
-import { getInsuranceStatus } from "@/src/constants/insurance-status";
 import type { ClientTabularAsset } from "@/src/data/clients/get-client-tabular-assets";
-
-const moneyFormatter = new Intl.NumberFormat("pt-BR", {
-  style: "currency",
-  currency: "BRL",
-});
 
 export const createClientAssetColumns = (
   clientId: string,
   nameHeader: string,
+  isVehicle: boolean,
   canEdit: boolean,
   selectedId: string | null,
   onSelectionChange: (id: string | null) => void,
 ): ColumnDef<DataTableFeatures, ClientTabularAsset>[] => {
   const columns: ColumnDef<DataTableFeatures, ClientTabularAsset>[] = [
-    {
-      accessorKey: "proposalNumber",
-      header: "N° Proposta",
-      cell: ({ row }) => (
-        <span className="whitespace-nowrap tabular-nums">
-          {row.original.proposalNumber ?? "—"}
-        </span>
-      ),
-    },
     {
       accessorKey: "name",
       header: nameHeader,
@@ -41,33 +26,18 @@ export const createClientAssetColumns = (
         </div>
       ),
     },
-    {
-      accessorKey: "grossPremium",
-      header: "Prêmio Total",
-      cell: ({ row }) => (
-        <span className="whitespace-nowrap tabular-nums">
-          {row.original.grossPremium === null
-            ? "—"
-            : moneyFormatter.format(Number(row.original.grossPremium))}
-        </span>
-      ),
-    },
-    {
-      id: "status",
-      header: () => <span className="block text-center">Status</span>,
-      cell: ({ row }) => {
-        const status = getInsuranceStatus(
-          row.original.proposalStatus,
-          row.original.policyStatus,
-        );
-        return (
-          <div className="flex items-center justify-center">
-            <ToneStatusBadge tone={status.tone}>{status.label}</ToneStatusBadge>
-          </div>
-        );
+    ...(isVehicle ? [
+      {
+        accessorKey: "plate",
+        header: () => <span className="block text-center">Placa</span>,
+        cell: ({ row }) => <span className="block text-center tabular-nums">{row.original.plate ?? "—"}</span>,
       },
-      enableSorting: false,
-    },
+      {
+        accessorKey: "modelYear",
+        header: () => <span className="block text-center">Ano do modelo</span>,
+        cell: ({ row }) => <span className="block text-center tabular-nums">{row.original.modelYear ?? "—"}</span>,
+      },
+    ] satisfies ColumnDef<DataTableFeatures, ClientTabularAsset>[] : []),
     {
       accessorKey: "proposalCount",
       header: () => <span className="block text-center">Proposta</span>,

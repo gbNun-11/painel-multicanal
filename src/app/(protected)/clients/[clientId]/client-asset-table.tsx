@@ -72,16 +72,18 @@ export default function ClientAssetTable({
     () => (selectedItem ? { [selectedItem.id]: true } : {}),
     [selectedItem],
   );
+  const isVehicle = group === "VEICULOS" || group === "MOTOS";
   const columns = useMemo(
     () =>
       createClientAssetColumns(
         clientId,
         assetTableLabels[group],
+        isVehicle,
         canEdit,
         selectedId,
         onSelectionChange,
       ),
-    [clientId, group, canEdit, selectedId, onSelectionChange],
+    [clientId, group, isVehicle, canEdit, selectedId, onSelectionChange],
   );
   const inFlight = useRef(false);
   const Icon = groupIcons[group];
@@ -116,19 +118,18 @@ export default function ClientAssetTable({
         rowSelection={rowSelection}
         getRowId={(item) => item.id}
         tableClassName={
-          canEdit ? "table-fixed min-w-[1066px]" : "table-fixed min-w-[1018px]"
+          isVehicle ? "table-fixed min-w-[900px]" : "table-fixed min-w-[650px]"
         }
         colGroup={
           <colgroup>
             {canEdit && <col className="w-12" />}
-            <col className="w-37.5" />
             {/* The name/model/identification takes all remaining width. */}
             <col />
-            <col className="w-37.5" />
-            <col className="w-47.5" />
-            <col className="w-37.5" />
-            <col className="w-37.5" />
-            <col className="w-47.5" />
+            {isVehicle && <col className="w-32" />}
+            {isVehicle && <col className="w-37.5" />}
+            <col className="w-32" />
+            <col className="w-32" />
+            <col className="w-32" />
             <col className="w-12" />
           </colgroup>
         }
@@ -197,12 +198,18 @@ export default function ClientAssetTable({
                 </dt>
                 <dd className="font-medium">{selectedItem.name}</dd>
               </div>
-              <div>
-                <dt className="text-muted-foreground">N° Proposta</dt>
-                <dd className="font-medium tabular-nums">
-                  {selectedItem.proposalNumber ?? "—"}
-                </dd>
-              </div>
+              {isVehicle && (
+                <>
+                  <div>
+                    <dt className="text-muted-foreground">Placa</dt>
+                    <dd className="font-medium">{selectedItem.plate ?? "—"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Ano do modelo</dt>
+                    <dd className="font-medium">{selectedItem.modelYear ?? "—"}</dd>
+                  </div>
+                </>
+              )}
             </dl>
             <DialogFooter>
               <Button
