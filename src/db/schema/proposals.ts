@@ -57,6 +57,8 @@ export const proposalsTable = pgTable(
     }),
     insuredPaymentMethod: text("insured_payment_method"),
     insuredPaymentInstallments: integer("insured_payment_installments"),
+    goalfyCommercialCardId: uuid("goalfy_commercial_card_id"),
+    goalfyAdministrativeCardId: uuid("goalfy_administrative_card_id"),
     sourceSystem: text("source_system"),
     sourceExternalId: text("source_external_id"),
     recordedByUserId: uuid("recorded_by_user_id").references(

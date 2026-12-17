@@ -13,6 +13,7 @@ import {
   opportunitiesTable,
   usersTable,
 } from "@/src/db/schema";
+import { readCreatedGoalfyCardId } from "@/src/integrations/goalfy/card-links";
 import {
   buildGoalfyCardBody,
   createGoalfyCard,
@@ -466,13 +467,14 @@ export const distributeGoalfyOpportunity = async (
     product: opportunity.product.trim(),
   });
 
-  const finalize = async () => {
+  const finalize = async (goalfyCardId: string | null) => {
     const [updated] = await db
       .update(opportunitiesTable)
       .set({
         distributionStatus: "distribuido",
         salespersonId,
         assignedAt: distributionAt,
+        ...(goalfyCardId ? { goalfyCommercialCardId: goalfyCardId } : {}),
         updatedAt: new Date(),
       })
       .where(
@@ -511,9 +513,9 @@ export const distributeGoalfyOpportunity = async (
       statusCode,
     );
 
-  const finalizeSafely = async () => {
+  const finalizeSafely = async (goalfyCardId: string | null) => {
     try {
-      return await finalize();
+      return await finalize(goalfyCardId);
     } catch (error) {
       return pending(
         "database_finalize_error",
@@ -616,8 +618,10 @@ export const distributeGoalfyOpportunity = async (
       );
     }
 
+    let goalfyCardId: string | null = null;
     try {
-      await createGoalfyCard(cardInput);
+      const response = await createGoalfyCard(cardInput);
+      goalfyCardId = readCreatedGoalfyCardId(response.body);
     } catch (error) {
       const goalfyError = getGoalfyErrorDetails(error);
 
@@ -647,7 +651,7 @@ export const distributeGoalfyOpportunity = async (
     // Sucesso do POST: marcar distribuído e remover o item temporário.
     // Falha de gravação após o POST mantém controle para conferência manual.
     try {
-      await confirmTrackedGoalfyDistribution(tracked, distributionAt);
+      await confirmTrackedGoalfyDistribution(tracked, distributionAt, goalfyCardId);
       return confirmedResult();
     } catch (error) {
       return pending("goalfy_confirmation_pending", errorDetails(error), 1);
@@ -660,7 +664,7 @@ export const distributeGoalfyOpportunity = async (
     const existing = await inspectFreshReport();
 
     if (existing.status === "unique") {
-      return finalizeSafely();
+      return finalizeSafely(existing.card.cardId);
     }
 
     if (existing.status === "duplicate") {
@@ -687,16 +691,18 @@ export const distributeGoalfyOpportunity = async (
 
   for (let attempt = 1; attempt <= MAX_CREATION_ATTEMPTS; attempt += 1) {
     let created = false;
+    let goalfyCardId: string | null = null;
 
     try {
-      await createGoalfyCard(cardInput);
+      const response = await createGoalfyCard(cardInput);
+      goalfyCardId = readCreatedGoalfyCardId(response.body);
       created = true;
     } catch (error) {
       lastError = getGoalfyErrorDetails(error);
     }
 
     if (created) {
-      return finalizeSafely();
+      return finalizeSafely(goalfyCardId);
     }
 
     await sleep(REPORT_VISIBILITY_DELAY_MS);
@@ -715,7 +721,7 @@ export const distributeGoalfyOpportunity = async (
     }
 
     if (match.status === "unique") {
-      return finalizeSafely();
+      return finalizeSafely(match.card.cardId);
     }
 
     if (match.status === "duplicate") {

@@ -166,10 +166,12 @@ export async function persistProposalMovement(
       id: string;
       status: string;
       proposal_number: string | null;
+      goalfy_commercial_card_id: string | null;
+      goalfy_administrative_card_id: string | null;
       source_system: string | null;
       source_external_id: string | null;
     }>(
-      `SELECT id,status,proposal_number,source_system,source_external_id FROM proposals
+      `SELECT id,status,proposal_number,source_system,source_external_id,goalfy_commercial_card_id,goalfy_administrative_card_id FROM proposals
        WHERE opportunity_id=$1 AND (proposal_number=$2 OR (source_system=$3 AND source_external_id=$4))
        FOR UPDATE`,
       [i.opportunityId, input.proposal.proposalNumber, source, sourceId],
@@ -184,6 +186,10 @@ export async function persistProposalMovement(
     )
       conflict("proposta_existente_sem_vinculo_goalfy");
     if (previous) {
+      if (
+        (previous.goalfy_commercial_card_id && previous.goalfy_commercial_card_id !== i.comId.toLowerCase()) ||
+        (previous.goalfy_administrative_card_id && previous.goalfy_administrative_card_id !== i.admId.toLowerCase())
+      ) conflict("cartao_administrativo_incompativel");
       const history = await tx.query<{ latest: Date | null }>(
         "SELECT max(occurred_at) AS latest FROM proposal_status_history WHERE proposal_id=$1",
         [previous.id],
@@ -217,6 +223,14 @@ export async function persistProposalMovement(
       );
       if (!initial.rows.length) conflict("proposta_existente_sem_vinculo_goalfy");
 
+      await tx.query(
+        "UPDATE proposals SET goalfy_commercial_card_id=$2,goalfy_administrative_card_id=$3 WHERE id=$1",
+        [previous.id, i.comId, i.admId],
+      );
+      await tx.query(
+        "UPDATE opportunities SET goalfy_commercial_card_id=$2 WHERE id=$1 AND goalfy_commercial_card_id IS NULL",
+        [i.opportunityId, i.comId],
+      );
       const reason = pendingReasonText(input.proposal);
       await tx.query(
         "UPDATE proposals SET status=$2,status_reason=$3,updated_at=now() WHERE id=$1",
@@ -387,6 +401,14 @@ export async function persistProposalMovement(
       );
       proposalId = created.rows[0].id;
     }
+    await tx.query(
+      "UPDATE proposals SET goalfy_commercial_card_id=$2,goalfy_administrative_card_id=$3 WHERE id=$1",
+      [proposalId, i.comId, i.admId],
+    );
+    await tx.query(
+      "UPDATE opportunities SET goalfy_commercial_card_id=$2 WHERE id=$1 AND goalfy_commercial_card_id IS NULL",
+      [i.opportunityId, i.comId],
+    );
     await tx.query(
       `INSERT INTO proposal_assets (proposal_id,client_id,asset_id,relation_type,asset_snapshot)
        VALUES ($1,$2,$3,'segurado',$4::jsonb)

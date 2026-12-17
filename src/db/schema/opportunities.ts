@@ -53,6 +53,7 @@ export const opportunitiesTable = pgTable(
 
     externalSource: text("external_source").notNull(),
     externalId: text("external_id").notNull(),
+    goalfyCommercialCardId: uuid("goalfy_commercial_card_id"),
 
     productCodeId: uuid("product_code_id").references(
       () => productCodesTable.id,
