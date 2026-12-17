@@ -63,7 +63,7 @@ function Detail({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0 space-y-0.5">
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="wrap-break-word text-sm font-medium">{value}</dd>
+      <dd className="wrap-break-word text-xs font-medium">{value}</dd>
     </div>
   );
 }
@@ -104,7 +104,7 @@ export default async function ClientProposalDetailPage({
 
       <PageContent>
         <section>
-          <h2 className="mb-5 flex items-center gap-2 font-semibold">
+          <h2 className="mb-5 flex items-center gap-2 text-sm font-semibold">
             <ShieldCheckIcon className="size-4 text-muted-foreground" />
             Propostas e apólices
           </h2>
@@ -139,7 +139,7 @@ export default async function ClientProposalDetailPage({
                 return (
                   <article key={proposal.id} className="rounded-lg border bg-card p-4 sm:p-5">
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="font-medium">
+                      <h3 className="text-sm font-medium">
                         Proposta {present(proposal.proposalNumber)}
                       </h3>
                       <ProposalStatus proposal={proposal.status} policy={proposal.policyStatus} />
@@ -148,7 +148,7 @@ export default async function ClientProposalDetailPage({
                     {isPending && (pendingReasons.length > 0 || pendingObservations) && (
                       <div className="mb-4 border-b pb-4">
                         <h4 className="mb-3 text-sm font-semibold">Motivos da pendência</h4>
-                        <ul className="space-y-2 text-sm">
+                        <ul className="space-y-2 text-xs">
                           {pendingReasons.map((reason) => (
                             <li key={reason} className="flex items-start gap-2">
                               <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-yellow-500" />
@@ -157,7 +157,7 @@ export default async function ClientProposalDetailPage({
                           ))}
                         </ul>
                         {pendingObservations && (
-                          <p className="mt-3 whitespace-pre-wrap wrap-break-word text-sm text-muted-foreground">
+                          <p className="mt-3 whitespace-pre-wrap wrap-break-word text-xs text-muted-foreground">
                             {pendingObservations}
                           </p>
                         )}
@@ -212,7 +212,7 @@ export default async function ClientProposalDetailPage({
                           Coberturas da proposta
                         </h4>
                         <div className="overflow-x-auto rounded-md border">
-                          <table className="w-full min-w-[580px] text-left text-sm">
+                          <table className="w-full min-w-[580px] text-left text-xs">
                             <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
                               <tr>
                                 <th scope="col" className="px-3 py-2 font-medium">Cobertura</th>
@@ -262,7 +262,7 @@ export default async function ClientProposalDetailPage({
                           />
                         </dl>
                         {policyCoverages.length > 0 && (
-                          <div className="mt-3 space-y-1 text-sm">
+                          <div className="mt-3 space-y-1 text-xs">
                             <p className="font-medium">Coberturas da apólice</p>
                             {policyCoverages.map((coverage, index) => (
                               <p key={index} className="text-muted-foreground">
@@ -283,13 +283,13 @@ export default async function ClientProposalDetailPage({
 
         {detail.documents.length > 0 && (
           <section className="mt-4 rounded-lg border bg-card p-5">
-            <h2 className="mb-4 flex items-center gap-2 font-semibold">
+            <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold">
               <FileTextIcon className="size-4 text-muted-foreground" />
               Documentos registrados
             </h2>
             <div className="space-y-2">
               {detail.documents.map((document) => (
-                <div key={document.id} className="text-sm">
+                <div key={document.id} className="text-xs">
                   <span className="font-medium">{document.name}</span>
                   <span className="ml-2 text-muted-foreground">
                     {document.kind}
@@ -306,13 +306,13 @@ export default async function ClientProposalDetailPage({
 
         {detail.statusHistory.length > 0 && (
           <section className="mt-4 rounded-lg border bg-card p-5">
-            <h2 className="mb-4 flex items-center gap-2 font-semibold">
+            <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold">
               <HistoryIcon className="size-4 text-muted-foreground" />
               Histórico de propostas
             </h2>
             <div className="space-y-3">
               {detail.statusHistory.map((event, index) => (
-                <div key={index} className="text-sm">
+                <div key={index} className="text-xs">
                   <p className="font-medium">
                     {present(event.fromStatus)} → {event.toStatus}
                   </p>

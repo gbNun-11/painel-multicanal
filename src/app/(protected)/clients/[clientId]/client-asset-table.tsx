@@ -135,7 +135,7 @@ export default function ClientAssetTable({
         }
         headerContent={
           <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
-            <h3 className="flex items-center gap-2 text-base font-semibold">
+            <h3 className="flex items-center gap-2 text-sm font-semibold">
               <Icon className="size-4 text-muted-foreground" />
               {title}
             </h3>

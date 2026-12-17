@@ -79,7 +79,7 @@ export default function ClientAssetSections({
 
   return (
     <div className="mt-4 space-y-4" aria-label="Itens vinculados ao cliente">
-      <h2 className="text-base font-semibold">Itens vinculados ao cliente</h2>
+      <h2 className="text-sm font-semibold">Itens vinculados ao cliente</h2>
 
       {sections.map(({ group, title, icon: Icon }) => {
         if (isTabularAssetGroup(group)) {
@@ -106,7 +106,7 @@ export default function ClientAssetSections({
         return (
           <section key={group} className="rounded-lg border bg-card p-5">
             <div className="mb-5 flex items-center justify-between gap-3">
-              <h3 className="flex items-center gap-2 text-base font-semibold">
+              <h3 className="flex items-center gap-2 text-sm font-semibold">
                 <Icon className="size-4 text-muted-foreground" />
                 {title}
               </h3>

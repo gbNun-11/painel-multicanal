@@ -59,7 +59,7 @@ export default function AssetProposalsTable({ clientId, assetId, items, paginati
       colGroup={<colgroup><col /><col /><col className="w-52" /><col className="w-44" /><col className="w-44" /><col className="w-12" /></colgroup>}
       emptyMessage="Nenhuma proposta vinculada a este item."
       headerContent={<div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
-        <h2 className="flex items-center gap-2 text-base font-semibold"><ShieldCheckIcon className="size-4 text-muted-foreground" />Propostas e apólices</h2>
+        <h2 className="flex items-center gap-2 text-sm font-semibold"><ShieldCheckIcon className="size-4 text-muted-foreground" />Propostas e apólices</h2>
         <Badge variant="outline" className="text-muted-foreground tabular-nums">{pagination.total} {pagination.total === 1 ? "registro" : "registros"}</Badge>
       </div>}
     />
