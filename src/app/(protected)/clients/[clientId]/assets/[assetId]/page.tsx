@@ -174,6 +174,25 @@ export default async function ClientAssetDetailPage({
                       <ProposalStatus proposal={proposal.status} policy={proposal.policyStatus} />
                     </div>
 
+                    {isPending && (pendingReasons.length > 0 || pendingObservations) && (
+                      <div className="mb-4 border-b pb-4">
+                        <h4 className="mb-3 text-sm font-semibold">Motivos da pendência</h4>
+                        <ul className="space-y-2 text-sm">
+                          {pendingReasons.map((reason) => (
+                            <li key={reason} className="flex items-start gap-2">
+                              <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-yellow-500" />
+                              <span className="wrap-break-word">{reason}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        {pendingObservations && (
+                          <p className="mt-3 whitespace-pre-wrap wrap-break-word text-sm text-muted-foreground">
+                            {pendingObservations}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
                     <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                       <Detail label="Seguradora contratada" value={present(detailText(productDetails?.contractedInsurerName) ?? proposal.contractedInsurerName)} />
                       <Detail label="SUSEP da contratação" value={present(detailText(productDetails?.contractedSusepCode) ?? proposal.contractedSusepCode)} />
@@ -199,25 +218,6 @@ export default async function ClientAssetDetailPage({
                         />
                       )}
                     </dl>
-
-                    {isPending && (pendingReasons.length > 0 || pendingObservations) && (
-                      <div className="mt-4 border-t pt-4">
-                        <h4 className="mb-3 text-sm font-semibold">Motivos da pendência</h4>
-                        <ul className="space-y-2 text-sm">
-                          {pendingReasons.map((reason) => (
-                            <li key={reason} className="flex items-start gap-2">
-                              <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-yellow-500" />
-                              <span className="wrap-break-word">{reason}</span>
-                            </li>
-                          ))}
-                        </ul>
-                        {pendingObservations && (
-                          <p className="mt-3 whitespace-pre-wrap wrap-break-word text-sm text-muted-foreground">
-                            {pendingObservations}
-                          </p>
-                        )}
-                      </div>
-                    )}
 
                     {participants.length > 0 && (
                       <div className="mt-4 border-t pt-4">
