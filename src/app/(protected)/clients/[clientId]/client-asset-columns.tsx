@@ -7,9 +7,8 @@ import Link from "next/link";
 import { Checkbox } from "@/src/components/ui/checkbox";
 import type { DataTableFeatures } from "@/src/components/ui/data-table-features";
 import { ToneStatusBadge } from "@/src/components/ui/status-badge";
-import type { ClientTabularAsset } from "@/src/data/clients/get-client-tabular-assets";
-
 import { getInsuranceStatus } from "@/src/constants/insurance-status";
+import type { ClientTabularAsset } from "@/src/data/clients/get-client-tabular-assets";
 
 const moneyFormatter = new Intl.NumberFormat("pt-BR", {
   style: "currency",
@@ -73,21 +72,27 @@ export const createClientAssetColumns = (
       accessorKey: "proposalCount",
       header: () => <span className="block text-center">Proposta</span>,
       cell: ({ row }) => (
-        <span className="block text-center tabular-nums">{row.original.proposalCount}</span>
+        <span className="block text-center tabular-nums">
+          {row.original.proposalCount}
+        </span>
       ),
     },
     {
       accessorKey: "policyCount",
       header: () => <span className="block text-center">Apólice</span>,
       cell: ({ row }) => (
-        <span className="block text-center tabular-nums">{row.original.policyCount}</span>
+        <span className="block text-center tabular-nums">
+          {row.original.policyCount}
+        </span>
       ),
     },
     {
       accessorKey: "endorsementCount",
       header: () => <span className="block text-center">Endossos</span>,
       cell: ({ row }) => (
-        <span className="block text-center tabular-nums">{row.original.endorsementCount}</span>
+        <span className="block text-center tabular-nums">
+          {row.original.endorsementCount}
+        </span>
       ),
     },
     {

@@ -5,8 +5,8 @@ import {
   CarFrontIcon,
   ChevronRightIcon,
   HouseIcon,
-  Layers3Icon,
   LaptopIcon,
+  Layers3Icon,
   PawPrintIcon,
   SmartphoneIcon,
 } from "lucide-react";
@@ -18,11 +18,11 @@ import {
   isTabularAssetGroup,
   type TabularAssetGroup,
 } from "@/src/constants/client-asset-groups";
-import type { ClientTabularAssetPage } from "@/src/data/clients/get-client-tabular-assets";
 import type {
   Client360Asset,
   ClientAssetGroup,
 } from "@/src/data/clients/get-client-360-assets";
+import type { ClientTabularAssetPage } from "@/src/data/clients/get-client-tabular-assets";
 
 import ClientAssetTable from "./client-asset-table";
 
@@ -71,7 +71,11 @@ export default function ClientAssetSections({
   canEdit,
 }: ClientAssetSectionsProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  if (assets.length === 0 && Object.values(assetPages).every((page) => !page.items.length)) return null;
+  if (
+    assets.length === 0 &&
+    Object.values(assetPages).every((page) => !page.items.length)
+  )
+    return null;
 
   return (
     <div className="mt-4 space-y-4" aria-label="Itens vinculados ao cliente">

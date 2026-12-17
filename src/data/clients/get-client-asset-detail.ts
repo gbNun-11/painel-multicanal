@@ -12,12 +12,17 @@ import {
   clientAssetsTable,
   documentFilesTable,
   documentLinksTable,
+  enterpriseInsurersTable,
+  insurersTable,
   policiesTable,
   policyCoveragesTable,
   proposalAssetsTable,
   proposalCoveragesTable,
+  proposalParticipantsTable,
+  proposalProductDetailsTable,
   proposalsTable,
   proposalStatusHistoryTable,
+  susepsTable,
 } from "@/src/db/schema";
 import { PAGE_ACCESS, requirePageAccess } from "@/src/lib/require-page-access";
 
@@ -76,25 +81,27 @@ export const getClientAssetDetail = async (
     fields.push({ label, value: String(value) });
   };
 
-  add("Identificação", row.asset.label);
-  add("Referência externa", row.asset.externalReference);
-  add("Situação do cadastro", row.asset.status);
-
   if (row.vehicle) {
-    add("Descrição", row.vehicle.description);
-    add("Marca", row.vehicle.make);
-    add("Modelo", row.vehicle.model);
-    add("Ano de fabricação", row.vehicle.manufactureYear);
-    add("Ano do modelo", row.vehicle.modelYear);
-    add("Placa", row.vehicle.plate);
-    add("Chassi", row.vehicle.chassis);
-    add("Código FIPE", row.vehicle.fipeCode);
-    add("Passageiros", row.vehicle.passengerCapacity);
-    add("Combustível", row.vehicle.fuel);
-    add("Categoria", row.vehicle.category);
-    add("Transmissão", row.vehicle.transmission);
-    add("Utilização", row.vehicle.usageType);
-    add("CEP de pernoite", row.vehicle.overnightZipCode);
+    const vehicleField = (label: string, value: string | number | null) =>
+      fields.push({ label, value: value == null || String(value).trim() === "" ? "Não informado" : String(value) });
+    vehicleField("Descrição", row.vehicle.description);
+    vehicleField("Marca", row.vehicle.make);
+    vehicleField("Modelo", row.vehicle.model);
+    vehicleField("Ano de fabricação", row.vehicle.manufactureYear);
+    vehicleField("Ano do modelo", row.vehicle.modelYear);
+    vehicleField("Código FIPE", row.vehicle.fipeCode);
+    vehicleField("Passageiros", row.vehicle.passengerCapacity);
+    vehicleField("Combustível", row.vehicle.fuel);
+    vehicleField("Transmissão", row.vehicle.transmission);
+    vehicleField("Utilização", row.vehicle.usageType);
+    vehicleField("CEP de pernoite", row.vehicle.overnightZipCode);
+    vehicleField("Categoria", row.vehicle.category);
+    vehicleField("Placa", row.vehicle.plate);
+    vehicleField("Chassi", row.vehicle.chassis);
+  } else {
+    add("Identificação", row.asset.label);
+    add("Referência externa", row.asset.externalReference);
+    add("Situação do cadastro", row.asset.status);
   }
 
   if (row.bike) {
@@ -147,6 +154,11 @@ export const getClientAssetDetail = async (
       status: proposalsTable.status,
       statusReason: proposalsTable.statusReason,
       planName: proposalsTable.planName,
+      contractedInsurerName: insurersTable.name,
+      contractedSusepCode: susepsTable.code,
+      requestedAt: proposalsTable.requestedAt,
+      bonusClass: proposalsTable.bonusClass,
+      productDetails: proposalProductDetailsTable.fields,
       operationType: proposalsTable.operationType,
       startsOn: proposalsTable.startsOn,
       endsOn: proposalsTable.endsOn,
@@ -167,6 +179,16 @@ export const getClientAssetDetail = async (
       proposalsTable,
       eq(proposalAssetsTable.proposalId, proposalsTable.id),
     )
+    .leftJoin(
+      enterpriseInsurersTable,
+      eq(enterpriseInsurersTable.id, proposalsTable.contractedEnterpriseInsurerId),
+    )
+    .leftJoin(insurersTable, eq(insurersTable.id, enterpriseInsurersTable.insurerId))
+    .leftJoin(susepsTable, eq(susepsTable.id, proposalsTable.contractedSusepId))
+    .leftJoin(
+      proposalProductDetailsTable,
+      eq(proposalProductDetailsTable.proposalId, proposalsTable.id),
+    )
     .leftJoin(policiesTable, eq(policiesTable.proposalId, proposalsTable.id))
     .where(
       and(
@@ -181,16 +203,18 @@ export const getClientAssetDetail = async (
     .map((proposal) => proposal.policyId)
     .filter((id): id is string => id !== null);
 
-  const [proposalCoverages, policyCoverages, statusHistory, documents] =
+  const [proposalCoverages, policyCoverages, statusHistory, documents, participants] =
     await Promise.all([
       proposalIds.length > 0
         ? db
             .select({
+              id: proposalCoveragesTable.id,
               proposalId: proposalCoveragesTable.proposalId,
               description: proposalCoveragesTable.description,
               insuredLimit: proposalCoveragesTable.insuredLimit,
               deductible: proposalCoveragesTable.deductible,
               premium: proposalCoveragesTable.premium,
+              extraDetails: proposalCoveragesTable.extraDetails,
             })
             .from(proposalCoveragesTable)
             .where(inArray(proposalCoveragesTable.proposalId, proposalIds))
@@ -242,6 +266,22 @@ export const getClientAssetDetail = async (
               ),
             )
         : Promise.resolve([]),
+      proposalIds.length > 0
+        ? db
+            .select({
+              id: proposalParticipantsTable.id,
+              proposalId: proposalParticipantsTable.proposalId,
+              role: proposalParticipantsTable.role,
+              name: proposalParticipantsTable.nameSnapshot,
+              document: proposalParticipantsTable.documentSnapshot,
+              details: proposalParticipantsTable.detailsSnapshot,
+            })
+            .from(proposalParticipantsTable)
+            .where(and(
+              eq(proposalParticipantsTable.clientId, clientId),
+              inArray(proposalParticipantsTable.proposalId, proposalIds),
+            ))
+        : Promise.resolve([]),
     ]);
 
   const summary = (await getClient360Assets(clientId)).find(
@@ -254,6 +294,7 @@ export const getClientAssetDetail = async (
     fields,
     proposals,
     proposalCoverages,
+    participants,
     policyCoverages,
     statusHistory,
     documents,
