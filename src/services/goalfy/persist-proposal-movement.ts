@@ -5,6 +5,10 @@ import type { PoolClient } from "pg";
 import { pool } from "@/src/db";
 import { resolveContractedInsurance } from "@/src/integrations/goalfy/contracted-insurance";
 import { isSameOrOlderMovement } from "@/src/integrations/goalfy/movement-revision";
+import {
+  canceledProposalStatus,
+  type ProposalCanceledMovement,
+} from "@/src/integrations/goalfy/proposal-canceled-movement";
 import type { ProposalMovement } from "@/src/integrations/goalfy/proposal-movement-schema";
 import {
   acceptsProposalRevision,
@@ -46,7 +50,7 @@ async function applyProvidedFields(
 }
 
 export async function persistProposalMovement(
-  input: ProposalMovement | ProposalPendingMovement,
+  input: ProposalMovement | ProposalPendingMovement | ProposalCanceledMovement,
 ) {
   const tx = await pool.connect();
   const i = input.integration;
@@ -75,7 +79,7 @@ export async function persistProposalMovement(
       `SELECT max((payload->'integration'->>'occurredAt')::timestamptz) AS latest
        FROM integration_events
        WHERE source=$1 AND status='processado'
-       AND kind IN ('data_proposal','issuance_pending')
+       AND kind IN ('data_proposal','issuance_pending','proposal_canceled')
        AND payload->'integration'->>'enterprise'=$2
        AND payload->'integration'->>'admId'=$3`,
       [source, i.enterprise, i.admId],
@@ -231,24 +235,37 @@ export async function persistProposalMovement(
         "UPDATE opportunities SET goalfy_commercial_card_id=$2 WHERE id=$1 AND goalfy_commercial_card_id IS NULL",
         [i.opportunityId, i.comId],
       );
-      const reason = pendingReasonText(input.proposal);
+      const status = input.proposal.status;
+      const reason = input.proposal.status === pendingProposalStatus
+        ? pendingReasonText(input.proposal)
+        : null;
       await tx.query(
         "UPDATE proposals SET status=$2,status_reason=$3,updated_at=now() WHERE id=$1",
-        [previous.id, pendingProposalStatus, reason],
+        [previous.id, status, reason],
       );
-      await tx.query(
-        `INSERT INTO proposal_product_details (proposal_id,product,fields)
-         VALUES ($1,$2,$3::jsonb) ON CONFLICT (proposal_id) DO UPDATE SET
-         fields=proposal_product_details.fields || EXCLUDED.fields`,
-        [previous.id, i.product, JSON.stringify({
-          pendingReasons: input.proposal.reasons,
-          pendingObservations: input.proposal.observations,
-        })],
-      );
+      if (input.proposal.status === pendingProposalStatus) {
+        await tx.query(
+          `INSERT INTO proposal_product_details (proposal_id,product,fields)
+           VALUES ($1,$2,$3::jsonb) ON CONFLICT (proposal_id) DO UPDATE SET
+           fields=proposal_product_details.fields || EXCLUDED.fields`,
+          [previous.id, i.product, JSON.stringify({
+            pendingReasons: input.proposal.reasons,
+            pendingObservations: input.proposal.observations,
+          })],
+        );
+      } else if (status === canceledProposalStatus) {
+        // Previous pending reasons remain in history, not on the active proposal.
+        await tx.query(
+          `UPDATE proposal_product_details
+           SET fields=fields - 'pendingReasons' - 'pendingObservations'
+           WHERE proposal_id=$1`,
+          [previous.id],
+        );
+      }
       await tx.query(
         `INSERT INTO proposal_status_history (proposal_id,from_status,to_status,origin,occurred_at,reason)
          VALUES ($1,$2,$3,$4,$5,$6)`,
-        [previous.id, previous.status, pendingProposalStatus, source, occurred, reason],
+        [previous.id, previous.status, status, source, occurred, reason],
       );
       await tx.query(
         "UPDATE integration_events SET status='processado',processed_at=now() WHERE id=$1",
