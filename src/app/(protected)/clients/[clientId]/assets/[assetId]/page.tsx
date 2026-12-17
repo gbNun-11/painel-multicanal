@@ -44,7 +44,7 @@ export default async function ClientAssetDetailPage({ params, searchParams }: Cl
       <PageContent>
         <section className="rounded-lg border bg-card p-5">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="flex items-center gap-2 font-semibold"><ClipboardListIcon className="size-4 text-muted-foreground" />Dados do item</h2>
+            <h2 className="flex items-center gap-2 text-sm font-semibold"><ClipboardListIcon className="size-4 text-muted-foreground" />Dados do item</h2>
             <Badge variant={result.insured ? "default" : "secondary"}>
               {result.insured ? "Segurado" : "Sem apólice vigente cadastrada"}
             </Badge>
@@ -53,7 +53,7 @@ export default async function ClientAssetDetailPage({ params, searchParams }: Cl
             {item.fields.map((field) => (
               <div key={field.label} className="min-w-0 space-y-0.5">
                 <dt className="text-xs text-muted-foreground">{field.label}</dt>
-                <dd className="wrap-break-word text-sm font-medium">{field.value}</dd>
+                <dd className="wrap-break-word text-xs font-medium">{field.value}</dd>
               </div>
             ))}
           </dl>
