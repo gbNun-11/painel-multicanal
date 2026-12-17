@@ -26,14 +26,12 @@ import {
 } from "@/src/db/schema";
 import { PAGE_ACCESS, requirePageAccess } from "@/src/lib/require-page-access";
 
-import { getClient360Assets } from "./get-client-360-assets";
-
 interface AssetField {
   label: string;
   value: string;
 }
 
-export const getClientAssetDetail = async (
+export const getClientAssetInfo = async (
   clientId: string,
   assetId: string,
 ) => {
@@ -146,6 +144,17 @@ export const getClientAssetDetail = async (
     add("Microchip", row.pet.microchip);
   }
 
+  return { name: row.asset.label, fields };
+};
+
+export const getClientAssetDetail = async (
+  clientId: string,
+  assetId: string,
+  proposalId: string,
+) => {
+  const item = await getClientAssetInfo(clientId, assetId);
+  if (!item) return null;
+
   const proposals = await db
     .select({
       id: proposalsTable.id,
@@ -194,9 +203,13 @@ export const getClientAssetDetail = async (
       and(
         eq(proposalAssetsTable.clientId, clientId),
         eq(proposalAssetsTable.assetId, assetId),
+        eq(proposalAssetsTable.proposalId, proposalId),
+        eq(proposalsTable.clientId, clientId),
       ),
     )
-    .orderBy(desc(proposalsTable.createdAt));
+    .orderBy(desc(proposalsTable.createdAt))
+    .limit(1);
+  if (!proposals.length) return null;
 
   const proposalIds = [...new Set(proposals.map((proposal) => proposal.id))];
   const policyIds = proposals
@@ -285,14 +298,8 @@ export const getClientAssetDetail = async (
         : Promise.resolve([]),
     ]);
 
-  const summary = (await getClient360Assets(clientId)).find(
-    (asset) => asset.id === assetId,
-  );
-
   return {
-    name: row.asset.label,
-    summary,
-    fields,
+    name: item.name,
     proposals,
     proposalCoverages,
     participants,
