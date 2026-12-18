@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { isSameOrOlderMovement } from "./movement-revision";
-import { proposalMovementSchema } from "./proposal-movement-schema";
+import { cellphoneProposalMovementSchema, proposalMovementSchema } from "./proposal-movement-schema";
 
 const fixture = () => {
   const integration = {
@@ -122,4 +122,88 @@ test("continues to reject unsupported product names", () => {
   const input = fixture();
   input.integration.product = "MOTO BONIFICACAO";
   assert.equal(proposalMovementSchema.safeParse(input).success, false);
+});
+
+const cellphoneFixture = () => {
+  const input = fixture();
+  return {
+    ...input,
+    integration: { ...input.integration, product: "CELULAR" },
+    proposal: { ...input.proposal, planName: "CELULAR", bonusClass: null },
+    asset: {
+      kind: "EQUIPMENT",
+      label: "SMARTPHONE TESTE",
+      equipment: {
+        equipmentType: "SMARTPHONE", make: "TESTE", model: "MODELO TESTE",
+        serialNumber: "490154203237518" as string | null,
+        ownerDocument: null, acquiredAt: null, acquisitionValue: null, marketValue: "5000.00",
+      },
+    },
+    participants: [{
+      role: "usuario_aparelho", nameSnapshot: "USUARIO TESTE",
+      documentSnapshot: null, detailsSnapshot: { adult: true },
+    }],
+    coverages: [{
+      description: "QUEBRA ACIDENTAL", insuredLimit: "5000.00", deductible: null,
+      premium: "100.00", extraDetails: {
+        group: null, limitDescription: "R$ 5.000,00", deductibleDescription: "25%",
+        premiumDescription: "R$ 100,00",
+      },
+    }],
+    productDetails: {
+      ...input.productDetails,
+      deviceAge: "DE 0 A 18 MESES", insuredPhone: "5511999999999",
+      usagePurpose: null, hasOtherInsurance: false,
+    },
+  };
+};
+
+test("accepts normalized CELULAR payload with equipment, participant and percent coverage", () => {
+  const result = cellphoneProposalMovementSchema.parse(cellphoneFixture());
+  assert.equal(result.asset.equipment.serialNumber, "490154203237518");
+  assert.equal(result.asset.equipment.marketValue, "5000.00");
+  assert.equal(result.participants[0].detailsSnapshot.adult, true);
+  assert.equal(result.productDetails.hasOtherInsurance, false);
+  assert.equal(result.coverages[0].deductible, null);
+  assert.equal(result.coverages[0].extraDetails.deductibleDescription, "25%");
+});
+
+test("allows missing IMEI and rejects incorrect IMEI", () => {
+  const input = cellphoneFixture();
+  input.asset.equipment.serialNumber = null;
+  assert.equal(cellphoneProposalMovementSchema.safeParse(input).success, true);
+  for (const serial of ["490154203237519", "000000000000000", "123", "49 015420 323751 8"]) {
+    input.asset.equipment.serialNumber = serial;
+    assert.equal(cellphoneProposalMovementSchema.safeParse(input).success, false);
+  }
+});
+
+test("rejects mixed product, asset and participant schemas", () => {
+  const phone = cellphoneFixture();
+  const vehicle = fixture();
+  assert.equal(proposalMovementSchema.safeParse({
+    ...vehicle, integration: { ...vehicle.integration, product: "CELULAR" },
+  }).success, false);
+  assert.equal(cellphoneProposalMovementSchema.safeParse({
+    ...phone, asset: vehicle.asset,
+  }).success, false);
+  assert.equal(cellphoneProposalMovementSchema.safeParse({
+    ...phone, integration: { ...phone.integration, product: "MOTO" },
+  }).success, false);
+  assert.equal(cellphoneProposalMovementSchema.safeParse({
+    ...phone, participants: vehicle.participants,
+  }).success, false);
+});
+
+test("cellphone proposal also checks customer document, idempotency and validity", () => {
+  const input = cellphoneFixture();
+  assert.equal(cellphoneProposalMovementSchema.safeParse({
+    ...input, integration: { ...input.integration, idempotencyKey: "invalid" },
+  }).success, false);
+  assert.equal(cellphoneProposalMovementSchema.safeParse({
+    ...input, client: { ...input.client, document: "00000000000" },
+  }).success, false);
+  assert.equal(cellphoneProposalMovementSchema.safeParse({
+    ...input, proposal: { ...input.proposal, endsOn: "2020-01-01" },
+  }).success, false);
 });

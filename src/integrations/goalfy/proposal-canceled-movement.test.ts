@@ -23,7 +23,7 @@ const fixture = () => ({
 });
 
 test("accepts cancellation for each currently supported product", () => {
-  for (const product of ["AUTOMOVEL", "AUTOMOVEL BONIFICACAO", "MOTO"]) {
+  for (const product of ["AUTOMOVEL", "AUTOMOVEL BONIFICACAO", "MOTO", "CELULAR"]) {
     const input = fixture();
     input.integration.product = product;
     assert.deepEqual(proposalCanceledMovementSchema.parse(input), input);

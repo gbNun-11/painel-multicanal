@@ -44,6 +44,9 @@ const detailText = (value: unknown): string | null =>
   typeof value === "string" && value.trim() ? value :
     typeof value === "number" && Number.isFinite(value) ? String(value) : null;
 
+const formatYesNo = (value: unknown) =>
+  value === true ? "Sim" : value === false ? "Não" : "Não informado";
+
 const statusColors: Record<InsuranceStatusTone, string> = {
   yellow: "bg-yellow-500", red: "bg-red-500",
   green: "bg-green-500", neutral: "bg-muted-foreground",
@@ -124,6 +127,7 @@ export default async function ClientProposalDetailPage({
                   (participant) => participant.proposalId === proposal.id,
                 );
                 const productDetails = proposal.productDetails;
+                const isCellphone = proposal.product === "CELULAR";
                 const isPending = proposal.status === "pendencia_na_emissao" && !proposal.policyId;
                 const rawReasons = productDetails?.pendingReasons;
                 const pendingReasons = isPending && Array.isArray(rawReasons)
@@ -174,7 +178,7 @@ export default async function ClientProposalDetailPage({
                       <Detail label="Prêmio total" value={formatMoney(proposal.grossPremium)} />
                       <Detail label="Prêmio líquido" value={formatMoney(proposal.netPremium)} />
                       <Detail label="Comissão negociada" value={commission === null ? "Não informado" : `${commission.replace(/%$/, "")}%`} />
-                      <Detail label="Classe de bônus" value={present(proposal.bonusClass)} />
+                      {!isCellphone && <Detail label="Classe de bônus" value={present(proposal.bonusClass)} />}
                       <Detail label="Parcelas" value={present(proposal.paymentInstallments)} />
                       <Detail label="Região" value={present(detailText(productDetails?.region))} />
                       <Detail label="Orçamento" value={present(proposal.quoteNumber)} />
@@ -190,16 +194,31 @@ export default async function ClientProposalDetailPage({
                       )}
                     </dl>
 
+                    {isCellphone && (
+                      <div className="mt-4 border-t pt-4">
+                        <h4 className="mb-3 text-sm font-semibold">Dados do celular</h4>
+                        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                          <Detail label="Idade do aparelho" value={present(detailText(productDetails?.deviceAge))} />
+                          <Detail label="Número segurado" value={present(detailText(productDetails?.insuredPhone))} />
+                          <Detail label="Possui outro seguro?" value={formatYesNo(productDetails?.hasOtherInsurance)} />
+                          {detailText(productDetails?.usagePurpose) && <Detail label="Finalidade de uso" value={present(detailText(productDetails?.usagePurpose))} />}
+                        </dl>
+                      </div>
+                    )}
+
                     {participants.length > 0 && (
                       <div className="mt-4 border-t pt-4">
                         <h4 className="mb-3 text-sm font-semibold">Participantes</h4>
                         <div className="space-y-3">
                           {participants.map((participant) => (
                             <dl key={participant.id} className="grid gap-3 sm:grid-cols-2">
-                              <Detail label="Papel" value={participant.role === "condutor_principal" ? "Condutor principal" : participant.role} />
+                              <Detail label="Papel" value={participant.role === "condutor_principal" ? "Condutor principal" : participant.role === "usuario_aparelho" ? "Usuário do aparelho" : participant.role} />
                               <Detail label="Nome" value={present(participant.name)} />
                               <Detail label="Documento" value={present(participant.document)} />
-                              <Detail label="Nascimento" value={formatDate(detailText(participant.details?.birthDate))} />
+                              {participant.role === "usuario_aparelho"
+                                ? <Detail label="Maior de 18 anos?" value={formatYesNo(participant.details?.adult)} />
+                                : <Detail label="Nascimento" value={formatDate(detailText(participant.details?.birthDate))} />}
+
                             </dl>
                           ))}
                         </div>
@@ -217,7 +236,7 @@ export default async function ClientProposalDetailPage({
                               <tr>
                                 <th scope="col" className="px-3 py-2 font-medium">Cobertura</th>
                                 <th scope="col" className="px-3 py-2 font-medium">Limite</th>
-                                <th scope="col" className="px-3 py-2 font-medium">Franquia</th>
+                                <th scope="col" className="px-3 py-2 font-medium">{isCellphone ? "Participação obrigatória" : "Franquia"}</th>
                                 <th scope="col" className="px-3 py-2 text-right font-medium">Prêmio</th>
                               </tr>
                             </thead>

@@ -24,6 +24,7 @@ import {
   proposalStatusHistoryTable,
   susepsTable,
 } from "@/src/db/schema";
+import { isCellphoneEquipmentType } from "@/src/integrations/goalfy/cellphone-asset-identity";
 import { PAGE_ACCESS, requirePageAccess } from "@/src/lib/require-page-access";
 
 interface AssetField {
@@ -79,6 +80,9 @@ export const getClientAssetInfo = async (
     fields.push({ label, value: String(value) });
   };
 
+  const isCellphone = row.asset.kind === "EQUIPMENT" &&
+    isCellphoneEquipmentType(row.equipment?.equipmentType);
+
   if (row.vehicle) {
     const vehicleField = (label: string, value: string | number | null) =>
       fields.push({ label, value: value == null || String(value).trim() === "" ? "Não informado" : String(value) });
@@ -96,7 +100,7 @@ export const getClientAssetInfo = async (
     vehicleField("Categoria", row.vehicle.category);
     vehicleField("Placa", row.vehicle.plate);
     vehicleField("Chassi", row.vehicle.chassis);
-  } else {
+  } else if (!isCellphone) {
     add("Identificação", row.asset.label);
     add("Referência externa", row.asset.externalReference);
     add("Situação do cadastro", row.asset.status);
@@ -111,7 +115,21 @@ export const getClientAssetInfo = async (
     add("Valor de aquisição", row.bike.acquisitionValue);
   }
 
-  if (row.equipment) {
+  if (row.equipment && isCellphone) {
+    const cellphoneField = (label: string, value: string | null) =>
+      fields.push({ label, value: value?.trim() || "Não informado" });
+    const formatMoney = (value: string | null) => value === null
+      ? null
+      : new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(Number(value));
+    cellphoneField("Tipo de equipamento", row.equipment.equipmentType);
+    cellphoneField("Marca", row.equipment.make);
+    cellphoneField("Modelo", row.equipment.model);
+    cellphoneField("IMEI", row.equipment.serialNumber);
+    cellphoneField("Valor do aparelho", formatMoney(row.equipment.marketValue));
+    cellphoneField("Data de aquisição", row.equipment.acquiredAt?.split("-").reverse().join("/") ?? null);
+    add("Valor de aquisição", formatMoney(row.equipment.acquisitionValue));
+    add("CPF/CNPJ do proprietário", row.equipment.ownerDocument);
+  } else if (row.equipment) {
     add("Tipo de equipamento", row.equipment.equipmentType);
     add("Marca", row.equipment.make);
     add("Modelo", row.equipment.model);
@@ -167,6 +185,7 @@ export const getClientAssetDetail = async (
       contractedSusepCode: susepsTable.code,
       requestedAt: proposalsTable.requestedAt,
       bonusClass: proposalsTable.bonusClass,
+      product: proposalProductDetailsTable.product,
       productDetails: proposalProductDetailsTable.fields,
       operationType: proposalsTable.operationType,
       startsOn: proposalsTable.startsOn,
