@@ -73,17 +73,19 @@ export default function ClientAssetTable({
     [selectedItem],
   );
   const isVehicle = group === "VEICULOS" || group === "MOTOS";
+  const isCellphone = group === "CELULARES";
   const columns = useMemo(
     () =>
       createClientAssetColumns(
         clientId,
         assetTableLabels[group],
         isVehicle,
+        isCellphone,
         canEdit,
         selectedId,
         onSelectionChange,
       ),
-    [clientId, group, isVehicle, canEdit, selectedId, onSelectionChange],
+    [clientId, group, isVehicle, isCellphone, canEdit, selectedId, onSelectionChange],
   );
   const inFlight = useRef(false);
   const Icon = groupIcons[group];
@@ -118,13 +120,14 @@ export default function ClientAssetTable({
         rowSelection={rowSelection}
         getRowId={(item) => item.id}
         tableClassName={
-          isVehicle ? "table-fixed min-w-[900px]" : "table-fixed min-w-[650px]"
+          isVehicle || isCellphone ? "table-fixed min-w-[900px]" : "table-fixed min-w-[650px]"
         }
         colGroup={
           <colgroup>
             {canEdit && <col className="w-12" />}
             {/* The name/model/identification takes all remaining width. */}
             <col />
+            {isCellphone && <col className="w-48" />}
             {isVehicle && <col className="w-32" />}
             {isVehicle && <col className="w-37.5" />}
             <col className="w-32" />
