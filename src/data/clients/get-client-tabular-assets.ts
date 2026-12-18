@@ -58,23 +58,7 @@ export async function getClientTabularAssets(
     WITH ranked_assets AS (
       SELECT a.id,
              CASE
-<<<<<<< HEAD
-               WHEN a.kind = 'EQUIPMENT' AND $2::text = 'CELULARES'
-                 THEN CASE
-                   WHEN NULLIF(BTRIM(e.make), '') IS NULL
-                     THEN COALESCE(NULLIF(BTRIM(e.model), ''), a.label)
-                   WHEN UPPER(COALESCE(NULLIF(BTRIM(e.model), ''), BTRIM(a.label))) = UPPER(BTRIM(e.make))
-                     OR starts_with(
-                       UPPER(COALESCE(NULLIF(BTRIM(e.model), ''), BTRIM(a.label))),
-                       UPPER(BTRIM(e.make)) || ' '
-                     )
-                     THEN COALESCE(NULLIF(BTRIM(e.model), ''), BTRIM(a.label))
-                   ELSE CONCAT_WS(' ', NULLIF(BTRIM(e.make), ''), COALESCE(NULLIF(BTRIM(e.model), ''), NULLIF(BTRIM(a.label), '')))
-                 END
-               WHEN a.kind = 'EQUIPMENT' AND $2::text = 'PORTATEIS'
-=======
                WHEN a.kind = 'EQUIPMENT' AND $2::text IN ('CELULARES', 'PORTATEIS')
->>>>>>> origin/fix/client-cellphone-imei-column
                  THEN COALESCE(NULLIF(BTRIM(e.model), ''), a.label)
                WHEN a.kind = 'BIKE' THEN COALESCE(NULLIF(BTRIM(b.model), ''), a.label)
                ELSE a.label
