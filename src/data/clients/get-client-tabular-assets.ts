@@ -13,6 +13,7 @@ export interface ClientTabularAsset {
   id: string;
   name: string;
   plate: string | null;
+  imei: string | null;
   modelYear: number | null;
   proposalCount: number;
   policyCount: number;
@@ -57,11 +58,12 @@ export async function getClientTabularAssets(
     WITH ranked_assets AS (
       SELECT a.id,
              CASE
-               WHEN a.kind = 'EQUIPMENT' AND $2::text = 'PORTATEIS'
+               WHEN a.kind = 'EQUIPMENT' AND $2::text IN ('CELULARES', 'PORTATEIS')
                  THEN COALESCE(NULLIF(BTRIM(e.model), ''), a.label)
                WHEN a.kind = 'BIKE' THEN COALESCE(NULLIF(BTRIM(b.model), ''), a.label)
                ELSE a.label
              END AS name,
+             CASE WHEN $2::text = 'CELULARES' THEN NULLIF(BTRIM(e.serial_number), '') END AS imei,
              v.plate,
              v.model_year,
              latest.sort_at,
@@ -95,6 +97,7 @@ export async function getClientTabularAssets(
       LIMIT $3 OFFSET $4
     )
     SELECT r.id, r.name,
+           r.imei,
            r.plate,
            r.model_year AS "modelYear",
            totals.proposals AS "proposalCount",

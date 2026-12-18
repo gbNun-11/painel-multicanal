@@ -12,6 +12,7 @@ export const createClientAssetColumns = (
   clientId: string,
   nameHeader: string,
   isVehicle: boolean,
+  isCellphone: boolean,
   canEdit: boolean,
   selectedId: string | null,
   onSelectionChange: (id: string | null) => void,
@@ -26,6 +27,17 @@ export const createClientAssetColumns = (
         </div>
       ),
     },
+    ...(isCellphone ? [
+      {
+        accessorKey: "imei",
+        header: () => <span className="block text-center">IMEI</span>,
+        cell: ({ row }) => (
+          <span className="block whitespace-nowrap text-center tabular-nums">
+            {row.original.imei ?? "—"}
+          </span>
+        ),
+      },
+    ] satisfies ColumnDef<DataTableFeatures, ClientTabularAsset>[] : []),
     ...(isVehicle ? [
       {
         accessorKey: "plate",
