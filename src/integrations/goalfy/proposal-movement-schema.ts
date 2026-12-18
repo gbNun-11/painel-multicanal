@@ -2,6 +2,8 @@ import { z } from "zod";
 
 import { resolveDocument } from "@/src/utils/documents";
 
+import { isCellphoneEquipmentType, isValidImei } from "./cellphone-asset-identity";
+
 const text = z.string().trim().min(1).max(4000);
 const nullableText = text.nullable();
 const optionalText = nullableText.optional();
@@ -20,11 +22,13 @@ export const proposalIntegrationSchema = z.strictObject({
   stageName: z.literal("data_proposal"),
   occurredAt: z.iso.datetime({ offset: true }),
   idempotencyKey: z.string().min(1).max(512),
-  product: z.enum(["AUTOMOVEL", "MOTO", "AUTOMOVEL BONIFICACAO"]),
+  product: z.enum(["AUTOMOVEL", "MOTO", "AUTOMOVEL BONIFICACAO", "CELULAR"]),
 });
 
-export const proposalMovementSchema = z.strictObject({
-  integration: proposalIntegrationSchema,
+const vehicleProposalMovementObject = z.strictObject({
+  integration: proposalIntegrationSchema.extend({
+    product: z.enum(["AUTOMOVEL", "MOTO", "AUTOMOVEL BONIFICACAO"]),
+  }),
   client: z.strictObject({
     name: text, personType: z.enum(["PF", "PJ"]), document: text,
     phone: z.string().regex(/^\d{8,15}$/).nullable(),
@@ -75,19 +79,68 @@ export const proposalMovementSchema = z.strictObject({
     validityDescription: nullableText, observations: nullableText,
     region: optionalText,
   }),
-}).superRefine((value, ctx) => {
-  const { integration: i, client, proposal: p, asset } = value;
-  const issue = (path: string[], message: string) =>
-    ctx.addIssue({ code: "custom", path, message });
+});
+
+type CommonMovement = Pick<z.infer<typeof vehicleProposalMovementObject>, "client" | "proposal"> & {
+  integration: z.infer<typeof proposalIntegrationSchema>;
+};
+type AddIssue = (path: string[], message: string) => void;
+
+function validateCommon(value: CommonMovement, issue: AddIssue) {
+  const { integration: i, client, proposal: p } = value;
   const doc = resolveDocument(client.document);
   if (!doc || doc.personType !== client.personType || doc.document !== client.document)
     issue(["client", "document"], "Documento incompatível ou inválido.");
   if (i.idempotencyKey !== [i.enterprise, i.admId, i.stageName, i.occurredAt].join(":"))
     issue(["integration", "idempotencyKey"], "Identificador do evento incompatível.");
-  if (!asset.vehicle.plate && !asset.vehicle.chassis)
-    issue(["asset", "vehicle"], "Placa ou chassi obrigatório.");
   if (p.startsOn && p.endsOn && p.startsOn > p.endsOn)
     issue(["proposal", "endsOn"], "Vigência inválida.");
+}
+
+export const proposalMovementSchema = vehicleProposalMovementObject.superRefine((value, ctx) => {
+  const issue: AddIssue = (path, message) =>
+    ctx.addIssue({ code: "custom", path, message });
+  validateCommon(value, issue);
+  if (!value.asset.vehicle.plate && !value.asset.vehicle.chassis)
+    issue(["asset", "vehicle"], "Placa ou chassi obrigatório.");
+});
+
+const equipmentSchema = z.strictObject({
+  equipmentType: text.refine(isCellphoneEquipmentType, "Tipo de equipamento incompatível."),
+  make: text, model: text,
+  serialNumber: z.string().refine(isValidImei, "IMEI inválido.").nullable(),
+  ownerDocument: nullableText.refine(
+    (value) => value === null || resolveDocument(value)?.document === value,
+    "Documento do proprietário inválido.",
+  ),
+  acquiredAt: date,
+  acquisitionValue: money,
+  marketValue: money,
+});
+
+export const cellphoneProposalMovementSchema = z.strictObject({
+  ...vehicleProposalMovementObject.shape,
+  integration: proposalIntegrationSchema.extend({ product: z.literal("CELULAR") }),
+  asset: z.strictObject({
+    kind: z.literal("EQUIPMENT"),
+    label: text,
+    equipment: equipmentSchema,
+  }),
+  participants: z.array(z.strictObject({
+    role: z.literal("usuario_aparelho"),
+    nameSnapshot: text,
+    documentSnapshot: z.string().regex(/^\d{11}$/).nullable(),
+    detailsSnapshot: z.strictObject({ adult: z.boolean().nullable() }),
+  })).max(1),
+  productDetails: vehicleProposalMovementObject.shape.productDetails.extend({
+    deviceAge: nullableText,
+    insuredPhone: z.string().regex(/^\d{8,15}$/).nullable(),
+    usagePurpose: nullableText,
+    hasOtherInsurance: z.boolean().nullable(),
+  }),
+}).superRefine((value, ctx) => {
+  validateCommon(value, (path, message) => ctx.addIssue({ code: "custom", path, message }));
 });
 
 export type ProposalMovement = z.infer<typeof proposalMovementSchema>;
+export type CellphoneProposalMovement = z.infer<typeof cellphoneProposalMovementSchema>;

@@ -3,7 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
 import { proposalCanceledMovementSchema } from "@/src/integrations/goalfy/proposal-canceled-movement";
-import { proposalMovementSchema } from "@/src/integrations/goalfy/proposal-movement-schema";
+import { cellphoneProposalMovementSchema, proposalMovementSchema } from "@/src/integrations/goalfy/proposal-movement-schema";
 import { proposalPendingMovementSchema } from "@/src/integrations/goalfy/proposal-pending-movement";
 import {
   MovementConflict,
@@ -71,12 +71,18 @@ export async function POST(request: NextRequest) {
     integration && typeof integration === "object" && "stageName" in integration
       ? integration.stageName
       : null;
+  const product =
+    integration && typeof integration === "object" && "product" in integration
+      ? integration.product
+      : null;
   const schema =
     stageName === "issuance_pending"
       ? proposalPendingMovementSchema
       : stageName === "proposal_canceled"
         ? proposalCanceledMovementSchema
-        : proposalMovementSchema;
+        : product === "CELULAR"
+          ? cellphoneProposalMovementSchema
+          : proposalMovementSchema;
   const parsed = schema.safeParse(item);
   if (!parsed.success)
     return json(

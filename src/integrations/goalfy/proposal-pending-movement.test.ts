@@ -31,8 +31,8 @@ test("accepts the normalized status-only payload", () => {
   assert.equal(parsed.proposal.observations, null);
 });
 
-test("accepts bonification and motorcycle", () => {
-  for (const product of ["AUTOMOVEL BONIFICACAO", "MOTO"]) {
+test("accepts bonification, motorcycle and cellphone", () => {
+  for (const product of ["AUTOMOVEL BONIFICACAO", "MOTO", "CELULAR"]) {
     const input = fixture();
     input.integration.product = product;
     assert.equal(proposalPendingMovementSchema.safeParse(input).success, true);

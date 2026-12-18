@@ -3,13 +3,14 @@ import "server-only";
 import type { PoolClient } from "pg";
 
 import { pool } from "@/src/db";
+import { resolveCellphoneAsset } from "@/src/integrations/goalfy/cellphone-asset-identity";
 import { resolveContractedInsurance } from "@/src/integrations/goalfy/contracted-insurance";
 import { isSameOrOlderMovement } from "@/src/integrations/goalfy/movement-revision";
 import {
   canceledProposalStatus,
   type ProposalCanceledMovement,
 } from "@/src/integrations/goalfy/proposal-canceled-movement";
-import type { ProposalMovement } from "@/src/integrations/goalfy/proposal-movement-schema";
+import type { CellphoneProposalMovement, ProposalMovement } from "@/src/integrations/goalfy/proposal-movement-schema";
 import {
   acceptsProposalRevision,
   awaitingProposalStatus,
@@ -34,7 +35,7 @@ type Values = Record<string, string | number | null | undefined>;
 // Names are supplied only by static maps in this module; values are parameters.
 async function applyProvidedFields(
   tx: PoolClient,
-  table: "clients" | "asset_vehicles",
+  table: "clients" | "asset_vehicles" | "asset_equipment",
   key: "id" | "asset_id",
   id: string,
   values: Values,
@@ -50,7 +51,7 @@ async function applyProvidedFields(
 }
 
 export async function persistProposalMovement(
-  input: ProposalMovement | ProposalPendingMovement | ProposalCanceledMovement,
+  input: ProposalMovement | CellphoneProposalMovement | ProposalPendingMovement | ProposalCanceledMovement,
 ) {
   const tx = await pool.connect();
   const i = input.integration;
@@ -276,7 +277,6 @@ export async function persistProposalMovement(
     }
 
     const { client: c, proposal: p, asset, participants, coverages, productDetails } = input;
-    const v = asset.vehicle;
     const contracts = await tx.query<{ insurer_id: string; susep_id: string }>(
       `SELECT ei.id AS insurer_id, s.id AS susep_id
        FROM enterprise_insurers ei JOIN insurers n ON n.id=ei.insurer_id
@@ -305,67 +305,130 @@ export async function persistProposalMovement(
       state: c.state,
       zip_code: c.zipCode,
     });
-    const matches = await tx.query<{
-      id: string;
-      plate: string | null;
-      chassis: string | null;
-    }>(
-      `SELECT a.id,v.plate,v.chassis FROM client_assets a JOIN asset_vehicles v ON v.asset_id=a.id
-       WHERE a.client_id=$1 AND a.kind='VEHICLE' AND (
-         ($2::text IS NOT NULL AND upper(regexp_replace(v.plate,'[^a-zA-Z0-9]','','g'))=$2)
-         OR ($3::text IS NOT NULL AND upper(regexp_replace(v.chassis,'[^a-zA-Z0-9]','','g'))=$3))`,
-      [scope.client_id, v.plate, v.chassis],
-    );
-    if (matches.rows.length > 1) conflict("veiculo_ambiguo");
-    const match = matches.rows[0];
-    const norm = (value: string) =>
-      value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
-    if (
-      match &&
-      ((v.plate && match.plate && norm(match.plate) !== v.plate) ||
-        (v.chassis && match.chassis && norm(match.chassis) !== v.chassis))
-    )
-      conflict("identidade_veiculo_incompativel");
-    const values = {
-      description: v.description,
-      make: v.make,
-      model: v.model,
-      fipe_code: v.fipeCode,
-      plate: v.plate,
-      chassis: v.chassis,
-      manufacture_year: v.manufactureYear,
-      model_year: v.modelYear,
-      passenger_capacity: v.passengerCapacity,
-      fuel: v.fuel,
-      category: v.category,
-      transmission: v.transmission,
-      usage_type: v.usageType,
-      overnight_zip_code: v.overnightZipCode,
-    };
-    let assetId = match?.id;
-    if (!assetId) {
-      const created = await tx.query<{ id: string }>(
-        "INSERT INTO client_assets (client_id,kind,label) VALUES ($1,'VEHICLE',$2) RETURNING id",
-        [scope.client_id, asset.label],
-      );
-      assetId = created.rows[0].id;
-      const entries = Object.entries(values);
-      await tx.query(
-        `INSERT INTO asset_vehicles (asset_id,${entries.map(([k]) => k).join(",")}) VALUES ($1,${entries.map((_, j) => `$${j + 2}`).join(",")})`,
-        [assetId, ...entries.map(([, val]) => val ?? null)],
-      );
+    let assetId: string;
+    if (asset.kind === "EQUIPMENT") {
+      const equipment = asset.equipment;
+      type EquipmentIdentity = {
+        id: string;
+        kind: string;
+        equipment_type: string | null;
+        serial_number: string | null;
+      };
+      // A later revision may complete an IMEI that was missing in this proposal.
+      // A new proposal with no IMEI never matches on model, name or phone.
+      const linked = previous
+        ? (await tx.query<EquipmentIdentity>(
+            `SELECT a.id,a.kind,e.equipment_type,e.serial_number
+             FROM proposal_assets pa JOIN client_assets a ON a.id=pa.asset_id
+             LEFT JOIN asset_equipment e ON e.asset_id=a.id
+             WHERE pa.proposal_id=$1 AND a.client_id=$2`,
+            [previous.id, scope.client_id],
+          )).rows
+        : [];
+      const matches = equipment.serialNumber
+        ? (await tx.query<EquipmentIdentity>(
+            `SELECT a.id,a.kind,e.equipment_type,e.serial_number
+             FROM client_assets a JOIN asset_equipment e ON e.asset_id=a.id
+             WHERE a.client_id=$1 AND a.kind='EQUIPMENT'
+             AND regexp_replace(e.serial_number,'[[:space:].-]','','g')=$2`,
+            [scope.client_id, equipment.serialNumber],
+          )).rows
+        : [];
+      const resolution = resolveCellphoneAsset(equipment.serialNumber, linked, matches);
+      if (resolution.action === "conflict") conflict(resolution.code);
+      const values = {
+        equipment_type: equipment.equipmentType,
+        make: equipment.make,
+        model: equipment.model,
+        serial_number: equipment.serialNumber,
+        owner_document: equipment.ownerDocument,
+        acquired_at: equipment.acquiredAt,
+        acquisition_value: equipment.acquisitionValue,
+        market_value: equipment.marketValue,
+      };
+      if (resolution.action === "create") {
+        const created = await tx.query<{ id: string }>(
+          "INSERT INTO client_assets (client_id,kind,label) VALUES ($1,'EQUIPMENT',$2) RETURNING id",
+          [scope.client_id, asset.label],
+        );
+        assetId = created.rows[0].id;
+        const entries = Object.entries(values);
+        await tx.query(
+          `INSERT INTO asset_equipment (asset_id,${entries.map(([k]) => k).join(",")}) VALUES ($1,${entries.map((_, j) => `$${j + 2}`).join(",")})`,
+          [assetId, ...entries.map(([, val]) => val ?? null)],
+        );
+      } else {
+        assetId = resolution.id;
+        await applyProvidedFields(tx, "asset_equipment", "asset_id", assetId, values);
+        await tx.query(
+          "UPDATE client_assets SET label=$2,updated_at=now() WHERE id=$1 AND label IS DISTINCT FROM $2",
+          [assetId, asset.label],
+        );
+      }
     } else {
-      await applyProvidedFields(
-        tx,
-        "asset_vehicles",
-        "asset_id",
-        assetId,
-        values,
+      const v = asset.vehicle;
+      const matches = await tx.query<{
+        id: string;
+        plate: string | null;
+        chassis: string | null;
+      }>(
+        `SELECT a.id,v.plate,v.chassis FROM client_assets a JOIN asset_vehicles v ON v.asset_id=a.id
+         WHERE a.client_id=$1 AND a.kind='VEHICLE' AND (
+           ($2::text IS NOT NULL AND upper(regexp_replace(v.plate,'[^a-zA-Z0-9]','','g'))=$2)
+           OR ($3::text IS NOT NULL AND upper(regexp_replace(v.chassis,'[^a-zA-Z0-9]','','g'))=$3))`,
+        [scope.client_id, v.plate, v.chassis],
       );
-      await tx.query(
-        "UPDATE client_assets SET label=$2,updated_at=now() WHERE id=$1 AND label IS DISTINCT FROM $2",
-        [assetId, asset.label],
-      );
+      if (matches.rows.length > 1) conflict("veiculo_ambiguo");
+      const match = matches.rows[0];
+      const norm = (value: string) =>
+        value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+      if (
+        match &&
+        ((v.plate && match.plate && norm(match.plate) !== v.plate) ||
+          (v.chassis && match.chassis && norm(match.chassis) !== v.chassis))
+      )
+        conflict("identidade_veiculo_incompativel");
+      const values = {
+        description: v.description,
+        make: v.make,
+        model: v.model,
+        fipe_code: v.fipeCode,
+        plate: v.plate,
+        chassis: v.chassis,
+        manufacture_year: v.manufactureYear,
+        model_year: v.modelYear,
+        passenger_capacity: v.passengerCapacity,
+        fuel: v.fuel,
+        category: v.category,
+        transmission: v.transmission,
+        usage_type: v.usageType,
+        overnight_zip_code: v.overnightZipCode,
+      };
+      assetId = match?.id ?? "";
+      if (!assetId) {
+        const created = await tx.query<{ id: string }>(
+          "INSERT INTO client_assets (client_id,kind,label) VALUES ($1,'VEHICLE',$2) RETURNING id",
+          [scope.client_id, asset.label],
+        );
+        assetId = created.rows[0].id;
+        const entries = Object.entries(values);
+        await tx.query(
+          `INSERT INTO asset_vehicles (asset_id,${entries.map(([k]) => k).join(",")}) VALUES ($1,${entries.map((_, j) => `$${j + 2}`).join(",")})`,
+          [assetId, ...entries.map(([, val]) => val ?? null)],
+        );
+      } else {
+        await applyProvidedFields(
+          tx,
+          "asset_vehicles",
+          "asset_id",
+          assetId,
+          values,
+        );
+        await tx.query(
+          "UPDATE client_assets SET label=$2,updated_at=now() WHERE id=$1 AND label IS DISTINCT FROM $2",
+          [assetId, asset.label],
+        );
+      }
     }
     const proposalValues = [
       i.opportunityId,
