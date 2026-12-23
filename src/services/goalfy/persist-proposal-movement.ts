@@ -18,6 +18,10 @@ import {
   pendingReasonText,
   type ProposalPendingMovement,
 } from "@/src/integrations/goalfy/proposal-pending-movement";
+import {
+  refusedProposalStatus,
+  type ProposalRefusedMovement,
+} from "@/src/integrations/goalfy/proposal-refused-movement";
 
 export class MovementConflict extends Error {
   constructor(public readonly code: string) {
@@ -51,7 +55,7 @@ async function applyProvidedFields(
 }
 
 export async function persistProposalMovement(
-  input: ProposalMovement | CellphoneProposalMovement | ProposalPendingMovement | ProposalCanceledMovement,
+  input: ProposalMovement | CellphoneProposalMovement | ProposalPendingMovement | ProposalCanceledMovement | ProposalRefusedMovement,
 ) {
   const tx = await pool.connect();
   const i = input.integration;
@@ -80,7 +84,7 @@ export async function persistProposalMovement(
       `SELECT max((payload->'integration'->>'occurredAt')::timestamptz) AS latest
        FROM integration_events
        WHERE source=$1 AND status='processado'
-       AND kind IN ('data_proposal','issuance_pending','proposal_canceled')
+       AND kind IN ('data_proposal','issuance_pending','proposal_canceled','proposal_refused')
        AND payload->'integration'->>'enterprise'=$2
        AND payload->'integration'->>'admId'=$3`,
       [source, i.enterprise, i.admId],
@@ -254,7 +258,7 @@ export async function persistProposalMovement(
             pendingObservations: input.proposal.observations,
           })],
         );
-      } else if (status === canceledProposalStatus) {
+      } else if (status === canceledProposalStatus || status === refusedProposalStatus) {
         // Previous pending reasons remain in history, not on the active proposal.
         await tx.query(
           `UPDATE proposal_product_details
