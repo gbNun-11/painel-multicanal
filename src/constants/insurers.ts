@@ -3,3 +3,10 @@ export const INSURER_IDS = {
   SUHAI: "ee58ddad-b26e-4195-baaf-14c9964836f9",
   ZAION: "c6b3ac53-0847-4dcc-a356-a8f886332b81",
 } as const;
+
+// Local insurer artwork; insurers without a registered logo use a neutral icon.
+export const INSURER_LOGOS: Readonly<Partial<Record<string, string>>> = {
+  [INSURER_IDS.PORTO]: "/porto.svg",
+  [INSURER_IDS.SUHAI]: "/suhai.svg",
+  [INSURER_IDS.ZAION]: "/zaion.svg",
+};
