@@ -5,7 +5,12 @@ import type { PoolClient } from "pg";
 import { pool } from "@/src/db";
 import { resolveCellphoneAsset } from "@/src/integrations/goalfy/cellphone-asset-identity";
 import { resolveContractedInsurance } from "@/src/integrations/goalfy/contracted-insurance";
-import { isSameOrOlderMovement } from "@/src/integrations/goalfy/movement-revision";
+import {
+  hasMovementOrderConflict,
+  hasStatusHistoryOrderConflict,
+  type RecordedMovement,
+  type RecordedStatusHistory,
+} from "@/src/integrations/goalfy/movement-revision";
 import {
   canceledProposalStatus,
   type ProposalCanceledMovement,
@@ -61,6 +66,11 @@ export async function persistProposalMovement(
   const i = input.integration;
   const payload = JSON.stringify(input);
   const occurred = new Date(i.occurredAt);
+  const incoming: RecordedMovement = {
+    stageName: i.stageName,
+    proposalNumber: input.proposal.proposalNumber,
+    occurredAt: occurred,
+  };
   const sourceId = [i.enterprise, i.admId, input.proposal.proposalNumber].join(":");
   try {
     await tx.query("BEGIN");
@@ -68,7 +78,7 @@ export async function persistProposalMovement(
     await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
       "GOALFY:" + i.enterprise + ":" + i.admId,
     ]);
-    // Exact retries are successful no-ops; changed data in the same minute is rejected.
+    // Exact retries are successful no-ops; conflicting payloads for the same event are rejected.
     const prior = await tx.query<{ status: string; same: boolean }>(
       `SELECT status, payload = $3::jsonb AS same FROM integration_events
        WHERE source=$1 AND external_event_id=$2`,
@@ -80,16 +90,19 @@ export async function persistProposalMovement(
       await tx.query("COMMIT");
       return { status: "duplicado" as const };
     }
-    const lastMovement = await tx.query<{ latest: Date | null }>(
-      `SELECT max((payload->'integration'->>'occurredAt')::timestamptz) AS latest
+    const recentMovements = await tx.query<RecordedMovement>(
+      `SELECT kind AS "stageName",
+        payload->'proposal'->>'proposalNumber' AS "proposalNumber",
+        (payload->'integration'->>'occurredAt')::timestamptz AS "occurredAt"
        FROM integration_events
        WHERE source=$1 AND status='processado'
        AND kind IN ('data_proposal','issuance_pending','proposal_canceled','proposal_refused')
        AND payload->'integration'->>'enterprise'=$2
-       AND payload->'integration'->>'admId'=$3`,
-      [source, i.enterprise, i.admId],
+       AND payload->'integration'->>'admId'=$3
+       AND (payload->'integration'->>'occurredAt')::timestamptz >= date_trunc('minute', $4::timestamptz)`,
+      [source, i.enterprise, i.admId, occurred],
     );
-    if (isSameOrOlderMovement(lastMovement.rows[0]?.latest, occurred))
+    if (hasMovementOrderConflict(recentMovements.rows, incoming))
       conflict("movimentacao_antiga");
     const event = await tx.query<{ id: string }>(
       `INSERT INTO integration_events (source, external_event_id, kind, payload)
@@ -199,15 +212,26 @@ export async function persistProposalMovement(
         (previous.goalfy_commercial_card_id && previous.goalfy_commercial_card_id !== i.comId.toLowerCase()) ||
         (previous.goalfy_administrative_card_id && previous.goalfy_administrative_card_id !== i.admId.toLowerCase())
       ) conflict("cartao_administrativo_incompativel");
-      const history = await tx.query<{ latest: Date | null }>(
-        "SELECT max(occurred_at) AS latest FROM proposal_status_history WHERE proposal_id=$1",
-        [previous.id],
+      const history = await tx.query<RecordedStatusHistory>(
+        `SELECT occurred_at AS "occurredAt", origin, to_status AS "toStatus"
+         FROM proposal_status_history
+         WHERE proposal_id=$1
+         AND occurred_at >= date_trunc('minute', $2::timestamptz)`,
+        [previous.id, occurred],
       );
-      const latest = history.rows[0]?.latest;
-      if (isSameOrOlderMovement(latest, occurred))
+      if (hasStatusHistoryOrderConflict(history.rows, recentMovements.rows, incoming))
         conflict("movimentacao_antiga");
       if (!acceptsProposalRevision(previous.status))
         conflict("status_proposta_incompativel");
+      // When a tied event is allowed, the current proposal must still have
+      // the status produced by the most advanced recorded predecessor.
+      if (recentMovements.rows.length) {
+        const tiedStatus = recentMovements.rows.some(
+          (movement) => movement.stageName === "issuance_pending",
+        ) ? pendingProposalStatus : awaiting;
+        if (previous.status !== tiedStatus)
+          conflict("status_proposta_incompativel");
+      }
       const policy = await tx.query(
         "SELECT id FROM policies WHERE proposal_id=$1",
         [previous.id],
