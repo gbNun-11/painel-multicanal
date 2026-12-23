@@ -90,6 +90,7 @@ export const getClient360 = async ({
       id: opportunitiesTable.id,
       enterpriseInsurerId: opportunitiesTable.enterpriseInsurerId,
       enterpriseName: enterprisesTable.name,
+      insurerId: insurersTable.id,
       insurerName: insurersTable.name,
       susepCode: susepsTable.code,
       externalSource: opportunitiesTable.externalSource,
