@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { proposalCanceledMovementSchema } from "@/src/integrations/goalfy/proposal-canceled-movement";
 import { cellphoneProposalMovementSchema, proposalMovementSchema } from "@/src/integrations/goalfy/proposal-movement-schema";
 import { proposalPendingMovementSchema } from "@/src/integrations/goalfy/proposal-pending-movement";
+import { proposalRefusedMovementSchema } from "@/src/integrations/goalfy/proposal-refused-movement";
 import {
   MovementConflict,
   persistProposalMovement,
@@ -80,9 +81,11 @@ export async function POST(request: NextRequest) {
       ? proposalPendingMovementSchema
       : stageName === "proposal_canceled"
         ? proposalCanceledMovementSchema
-        : product === "CELULAR"
-          ? cellphoneProposalMovementSchema
-          : proposalMovementSchema;
+        : stageName === "proposal_refused"
+          ? proposalRefusedMovementSchema
+          : product === "CELULAR"
+            ? cellphoneProposalMovementSchema
+            : proposalMovementSchema;
   const parsed = schema.safeParse(item);
   if (!parsed.success)
     return json(
