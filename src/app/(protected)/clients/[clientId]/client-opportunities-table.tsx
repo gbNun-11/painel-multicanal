@@ -1,8 +1,7 @@
 "use client";
 
 import type { ColumnDef } from "@tanstack/react-table";
-import { Building2Icon, LayersIcon } from "lucide-react";
-import Image from "next/image";
+import { LayersIcon } from "lucide-react";
 
 import { Badge } from "@/src/components/ui/badge";
 import {
@@ -10,7 +9,6 @@ import {
   type DataTablePaginationMeta,
 } from "@/src/components/ui/data-table";
 import type { DataTableFeatures } from "@/src/components/ui/data-table-features";
-import { INSURER_LOGOS } from "@/src/constants/insurers";
 import type { getClient360 } from "@/src/data/clients/get-client-360";
 import { formatDateTime } from "@/src/utils/date-formatters";
 
@@ -30,37 +28,17 @@ const formatStatus = (value: string) =>
 const columns: ColumnDef<DataTableFeatures, OpportunityRow>[] = [
   {
     id: "insurer",
-    header: () => <span className="block pl-8">Seguradora / SUSEP</span>,
+    header: "Seguradora / SUSEP",
     cell: ({ row }) => {
       const opportunity = row.original;
-      const logo = INSURER_LOGOS[opportunity.insurerId];
 
       return (
-        <div className="flex items-center gap-2">
-          {logo ? (
-            <div className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-sm border bg-white p-px">
-              <Image
-                src={logo}
-                alt=""
-                width={20}
-                height={20}
-                unoptimized
-                className="size-full object-contain"
-              />
-            </div>
-          ) : (
-            <div className="flex size-6 shrink-0 items-center justify-center rounded-sm border bg-muted/40 text-muted-foreground">
-              <Building2Icon className="size-3.5" aria-hidden="true" />
-            </div>
-          )}
-
-          <div className="min-w-0 space-y-1 text-xs leading-4">
-            <div className="whitespace-normal wrap-break-word font-medium">
-              {opportunity.insurerName}
-            </div>
-            <div className="text-muted-foreground">
-              SUSEP: {opportunity.susepCode}
-            </div>
+        <div className="min-w-0 space-y-1 text-xs leading-4">
+          <div className="whitespace-normal wrap-break-word font-medium">
+            {opportunity.insurerName}
+          </div>
+          <div className="text-muted-foreground">
+            SUSEP: {opportunity.susepCode}
           </div>
         </div>
       );
