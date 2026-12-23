@@ -30,27 +30,27 @@ const formatStatus = (value: string) =>
 const columns: ColumnDef<DataTableFeatures, OpportunityRow>[] = [
   {
     id: "insurer",
-    header: "Seguradora / SUSEP",
+    header: () => <span className="block pl-8">Seguradora / SUSEP</span>,
     cell: ({ row }) => {
       const opportunity = row.original;
       const logo = INSURER_LOGOS[opportunity.insurerId];
 
       return (
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           {logo ? (
-            <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md border bg-white p-0.5">
+            <div className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-sm border bg-white p-px">
               <Image
                 src={logo}
                 alt=""
-                width={36}
-                height={36}
+                width={20}
+                height={20}
                 unoptimized
                 className="size-full object-contain"
               />
             </div>
           ) : (
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-md border bg-muted/40 text-muted-foreground">
-              <Building2Icon className="size-5" aria-hidden="true" />
+            <div className="flex size-6 shrink-0 items-center justify-center rounded-sm border bg-muted/40 text-muted-foreground">
+              <Building2Icon className="size-3.5" aria-hidden="true" />
             </div>
           )}
 
