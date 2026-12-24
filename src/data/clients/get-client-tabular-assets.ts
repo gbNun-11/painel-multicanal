@@ -2,18 +2,19 @@ import "server-only";
 
 import { z } from "zod";
 
+import {
+  isTabularAssetGroup,
+  type TabularAssetGroup,
+} from "@/src/constants/client-asset-groups";
 import { pool } from "@/src/db";
 import { PAGE_ACCESS, requirePageAccess } from "@/src/lib/require-page-access";
-
-import { isTabularAssetGroup, type TabularAssetGroup } from "@/src/constants/client-asset-groups";
 
 export interface ClientTabularAsset {
   id: string;
   name: string;
-  proposalNumber: string | null;
-  grossPremium: string | null;
-  proposalStatus: string | null;
-  policyStatus: string | null;
+  plate: string | null;
+  imei: string | null;
+  modelYear: number | null;
   proposalCount: number;
   policyCount: number;
   endorsementCount: number;
@@ -30,7 +31,7 @@ type AssetRow = ClientTabularAsset & { total: number };
 const PAGE_SIZE = 5;
 
 /**
- * One row per asset, showing its most recent proposal and lifetime counts.
+ * One row per asset, showing its identification and lifetime counts.
  * Fetch one extra row to determine whether the next page exists.
  * Counts of proposals, policies and endorsements are computed only for the
  * requested slice, not for all assets belonging to the client.
@@ -57,15 +58,14 @@ export async function getClientTabularAssets(
     WITH ranked_assets AS (
       SELECT a.id,
              CASE
-               WHEN a.kind = 'EQUIPMENT' AND $2::text = 'PORTATEIS'
+               WHEN a.kind = 'EQUIPMENT' AND $2::text IN ('CELULARES', 'PORTATEIS')
                  THEN COALESCE(NULLIF(BTRIM(e.model), ''), a.label)
                WHEN a.kind = 'BIKE' THEN COALESCE(NULLIF(BTRIM(b.model), ''), a.label)
                ELSE a.label
              END AS name,
-             latest.id AS proposal_id,
-             latest.proposal_number,
-             latest.gross_premium,
-             latest.status AS proposal_status,
+             CASE WHEN $2::text = 'CELULARES' THEN NULLIF(BTRIM(e.serial_number), '') END AS imei,
+             v.plate,
+             v.model_year,
              latest.sort_at,
              COUNT(*) OVER ()::integer AS total
       FROM client_assets a
@@ -73,8 +73,7 @@ export async function getClientTabularAssets(
       LEFT JOIN asset_equipment e ON e.asset_id = a.id
       LEFT JOIN asset_bikes b ON b.asset_id = a.id
       LEFT JOIN LATERAL (
-        SELECT p.id, p.proposal_number, p.gross_premium, p.status,
-               COALESCE(p.requested_at, p.created_at) AS sort_at
+        SELECT COALESCE(p.requested_at, p.created_at) AS sort_at
         FROM proposal_assets pa
         JOIN proposals p ON p.id = pa.proposal_id AND p.client_id = a.client_id
         WHERE pa.asset_id = a.id AND pa.client_id = a.client_id
@@ -98,16 +97,14 @@ export async function getClientTabularAssets(
       LIMIT $3 OFFSET $4
     )
     SELECT r.id, r.name,
-           r.proposal_number AS "proposalNumber",
-           r.gross_premium AS "grossPremium",
-           r.proposal_status AS "proposalStatus",
-           policy.status AS "policyStatus",
+           r.imei,
+           r.plate,
+           r.model_year AS "modelYear",
            totals.proposals AS "proposalCount",
            totals.policies AS "policyCount",
            totals.endorsements AS "endorsementCount",
            r.total
     FROM ranked_assets r
-    LEFT JOIN policies policy ON policy.proposal_id = r.proposal_id
     CROSS JOIN LATERAL (
       SELECT COUNT(DISTINCT p.id)::integer AS proposals,
              COUNT(DISTINCT pol.id)::integer AS policies,

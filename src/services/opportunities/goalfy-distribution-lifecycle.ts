@@ -90,6 +90,7 @@ export const markGoalfyRequestStarted = async (
 export const confirmTrackedGoalfyDistribution = async (
   input: TrackedGoalfyDistribution,
   distributionAt: Date,
+  goalfyCardId: string | null = null,
 ) => {
   return db.transaction(async (tx) => {
     // O mesmo bloqueio utilizado na conciliação impede
@@ -121,6 +122,7 @@ export const confirmTrackedGoalfyDistribution = async (
         distributionStatus: "distribuido",
         salespersonId: input.salespersonId,
         assignedAt: distributionAt,
+        ...(goalfyCardId ? { goalfyCommercialCardId: goalfyCardId } : {}),
         updatedAt: new Date(),
       })
       .where(reservedOpportunity(input))

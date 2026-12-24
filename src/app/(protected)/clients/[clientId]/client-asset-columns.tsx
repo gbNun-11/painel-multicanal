@@ -6,33 +6,18 @@ import Link from "next/link";
 
 import { Checkbox } from "@/src/components/ui/checkbox";
 import type { DataTableFeatures } from "@/src/components/ui/data-table-features";
-import { ToneStatusBadge } from "@/src/components/ui/status-badge";
 import type { ClientTabularAsset } from "@/src/data/clients/get-client-tabular-assets";
-
-import { getInsuranceStatus } from "@/src/constants/insurance-status";
-
-const moneyFormatter = new Intl.NumberFormat("pt-BR", {
-  style: "currency",
-  currency: "BRL",
-});
 
 export const createClientAssetColumns = (
   clientId: string,
   nameHeader: string,
+  isVehicle: boolean,
+  isCellphone: boolean,
   canEdit: boolean,
   selectedId: string | null,
   onSelectionChange: (id: string | null) => void,
 ): ColumnDef<DataTableFeatures, ClientTabularAsset>[] => {
   const columns: ColumnDef<DataTableFeatures, ClientTabularAsset>[] = [
-    {
-      accessorKey: "proposalNumber",
-      header: "N° Proposta",
-      cell: ({ row }) => (
-        <span className="whitespace-nowrap tabular-nums">
-          {row.original.proposalNumber ?? "—"}
-        </span>
-      ),
-    },
     {
       accessorKey: "name",
       header: nameHeader,
@@ -42,52 +27,54 @@ export const createClientAssetColumns = (
         </div>
       ),
     },
-    {
-      accessorKey: "grossPremium",
-      header: "Prêmio Total",
-      cell: ({ row }) => (
-        <span className="whitespace-nowrap tabular-nums">
-          {row.original.grossPremium === null
-            ? "—"
-            : moneyFormatter.format(Number(row.original.grossPremium))}
-        </span>
-      ),
-    },
-    {
-      id: "status",
-      header: () => <span className="block text-center">Status</span>,
-      cell: ({ row }) => {
-        const status = getInsuranceStatus(
-          row.original.proposalStatus,
-          row.original.policyStatus,
-        );
-        return (
-          <div className="flex items-center justify-center">
-            <ToneStatusBadge tone={status.tone}>{status.label}</ToneStatusBadge>
-          </div>
-        );
+    ...(isCellphone ? [
+      {
+        accessorKey: "imei",
+        header: () => <span className="block text-center">IMEI</span>,
+        cell: ({ row }) => (
+          <span className="block whitespace-nowrap text-center tabular-nums">
+            {row.original.imei ?? "—"}
+          </span>
+        ),
       },
-      enableSorting: false,
-    },
+    ] satisfies ColumnDef<DataTableFeatures, ClientTabularAsset>[] : []),
+    ...(isVehicle ? [
+      {
+        accessorKey: "plate",
+        header: () => <span className="block text-center">Placa</span>,
+        cell: ({ row }) => <span className="block text-center tabular-nums">{row.original.plate ?? "—"}</span>,
+      },
+      {
+        accessorKey: "modelYear",
+        header: () => <span className="block text-center">Ano do modelo</span>,
+        cell: ({ row }) => <span className="block text-center tabular-nums">{row.original.modelYear ?? "—"}</span>,
+      },
+    ] satisfies ColumnDef<DataTableFeatures, ClientTabularAsset>[] : []),
     {
       accessorKey: "proposalCount",
       header: () => <span className="block text-center">Proposta</span>,
       cell: ({ row }) => (
-        <span className="block text-center tabular-nums">{row.original.proposalCount}</span>
+        <span className="block text-center tabular-nums">
+          {row.original.proposalCount}
+        </span>
       ),
     },
     {
       accessorKey: "policyCount",
       header: () => <span className="block text-center">Apólice</span>,
       cell: ({ row }) => (
-        <span className="block text-center tabular-nums">{row.original.policyCount}</span>
+        <span className="block text-center tabular-nums">
+          {row.original.policyCount}
+        </span>
       ),
     },
     {
       accessorKey: "endorsementCount",
       header: () => <span className="block text-center">Endossos</span>,
       cell: ({ row }) => (
-        <span className="block text-center tabular-nums">{row.original.endorsementCount}</span>
+        <span className="block text-center tabular-nums">
+          {row.original.endorsementCount}
+        </span>
       ),
     },
     {

@@ -1,5 +1,6 @@
 "use client";
 
+import type { RowSelectionState } from "@tanstack/react-table";
 import {
   BikeIcon,
   CarFrontIcon,
@@ -22,10 +23,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/src/components/ui/dialog";
-import type {
-  ClientTabularAssetPage,
-} from "@/src/data/clients/get-client-tabular-assets";
-import { assetTableLabels, type TabularAssetGroup } from "@/src/constants/client-asset-groups";
+import {
+  assetTableLabels,
+  type TabularAssetGroup,
+} from "@/src/constants/client-asset-groups";
+import type { ClientTabularAssetPage } from "@/src/data/clients/get-client-tabular-assets";
 
 import { createClientAssetColumns } from "./client-asset-columns";
 
@@ -66,13 +68,24 @@ export default function ClientAssetTable({
   const selectedItem = canEdit
     ? items.find((item) => item.id === selectedId)
     : undefined;
-  const rowSelection = useMemo(
+  const rowSelection = useMemo<RowSelectionState>(
     () => (selectedItem ? { [selectedItem.id]: true } : {}),
     [selectedItem],
   );
+  const isVehicle = group === "VEICULOS" || group === "MOTOS";
+  const isCellphone = group === "CELULARES";
   const columns = useMemo(
-    () => createClientAssetColumns(clientId, assetTableLabels[group], canEdit, selectedId, onSelectionChange),
-    [clientId, group, canEdit, selectedId, onSelectionChange],
+    () =>
+      createClientAssetColumns(
+        clientId,
+        assetTableLabels[group],
+        isVehicle,
+        isCellphone,
+        canEdit,
+        selectedId,
+        onSelectionChange,
+      ),
+    [clientId, group, isVehicle, isCellphone, canEdit, selectedId, onSelectionChange],
   );
   const inFlight = useRef(false);
   const Icon = groupIcons[group];
@@ -107,25 +120,25 @@ export default function ClientAssetTable({
         rowSelection={rowSelection}
         getRowId={(item) => item.id}
         tableClassName={
-          canEdit ? "table-fixed min-w-[1066px]" : "table-fixed min-w-[1018px]"
+          isVehicle || isCellphone ? "table-fixed min-w-[900px]" : "table-fixed min-w-[650px]"
         }
         colGroup={
           <colgroup>
             {canEdit && <col className="w-12" />}
-            <col className="w-[150px]" />
             {/* The name/model/identification takes all remaining width. */}
             <col />
-            <col className="w-[150px]" />
-            <col className="w-[190px]" />
-            <col className="w-[90px]" />
-            <col className="w-[90px]" />
-            <col className="w-[100px]" />
+            {isCellphone && <col className="w-48" />}
+            {isVehicle && <col className="w-32" />}
+            {isVehicle && <col className="w-37.5" />}
+            <col className="w-32" />
+            <col className="w-32" />
+            <col className="w-32" />
             <col className="w-12" />
           </colgroup>
         }
         headerContent={
           <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
-            <h3 className="flex items-center gap-2 text-base font-semibold">
+            <h3 className="flex items-center gap-2 text-sm font-semibold">
               <Icon className="size-4 text-muted-foreground" />
               {title}
             </h3>
@@ -141,7 +154,10 @@ export default function ClientAssetTable({
                   Editar
                 </Button>
               )}
-              <Badge variant="outline" className="text-muted-foreground tabular-nums">
+              <Badge
+                variant="outline"
+                className="text-muted-foreground tabular-nums"
+              >
                 {total} {total === 1 ? "item" : "itens"}
               </Badge>
             </div>
@@ -180,18 +196,30 @@ export default function ClientAssetTable({
             </DialogHeader>
             <dl className="space-y-2">
               <div>
-                <dt className="text-muted-foreground">{assetTableLabels[group]}</dt>
+                <dt className="text-muted-foreground">
+                  {assetTableLabels[group]}
+                </dt>
                 <dd className="font-medium">{selectedItem.name}</dd>
               </div>
-              <div>
-                <dt className="text-muted-foreground">N° Proposta</dt>
-                <dd className="font-medium tabular-nums">
-                  {selectedItem.proposalNumber ?? "—"}
-                </dd>
-              </div>
+              {isVehicle && (
+                <>
+                  <div>
+                    <dt className="text-muted-foreground">Placa</dt>
+                    <dd className="font-medium">{selectedItem.plate ?? "—"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Ano do modelo</dt>
+                    <dd className="font-medium">{selectedItem.modelYear ?? "—"}</dd>
+                  </div>
+                </>
+              )}
             </dl>
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setEditOpen(false)}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setEditOpen(false)}
+              >
                 Fechar
               </Button>
             </DialogFooter>

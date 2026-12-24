@@ -9,6 +9,7 @@ import {
   goalfyDistributionBatchItemsTable,
   goalfyDistributionNotificationItemsTable,
 } from "@/src/db/schema";
+import { readCreatedGoalfyCardId } from "@/src/integrations/goalfy/card-links";
 import {
   buildGoalfyCardBody,
   createGoalfyCard,
@@ -138,6 +139,7 @@ export const reconcileGoalfyDistributionBatchAction = protectedActionClient
             const result = await confirmTrackedGoalfyDistribution(
               tracking,
               item.sentAt ?? new Date(),
+              decision.goalfyCardId,
             );
             confirmed.push(result);
           } catch {
@@ -212,8 +214,10 @@ export const reconcileGoalfyDistributionBatchAction = protectedActionClient
         }
 
         // Apenas UM POST para esta oportunidade neste clique.
+        let goalfyCardId: string | null = null;
         try {
-          await createGoalfyCard(payload);
+          const response = await createGoalfyCard(payload);
+          goalfyCardId = readCreatedGoalfyCardId(response.body);
         } catch (error) {
           const details = getGoalfyErrorDetails(error);
           await db
@@ -243,7 +247,7 @@ export const reconcileGoalfyDistributionBatchAction = protectedActionClient
 
         try {
           confirmed.push(
-            await confirmTrackedGoalfyDistribution(tracking, new Date()),
+            await confirmTrackedGoalfyDistribution(tracking, new Date(), goalfyCardId),
           );
         } catch {
           // POST aceito; preservar controle para consulta na próxima execução.

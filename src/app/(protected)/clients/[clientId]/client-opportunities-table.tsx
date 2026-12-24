@@ -31,10 +31,15 @@ const columns: ColumnDef<DataTableFeatures, OpportunityRow>[] = [
     header: "Seguradora / SUSEP",
     cell: ({ row }) => {
       const opportunity = row.original;
+
       return (
-        <div className="space-y-0.5">
-          <div className="font-medium">{opportunity.insurerName}</div>
-          <div className="text-muted-foreground">SUSEP: {opportunity.susepCode}</div>
+        <div className="min-w-0 space-y-1 text-xs leading-4">
+          <div className="whitespace-normal wrap-break-word font-medium">
+            {opportunity.insurerName}
+          </div>
+          <div className="text-muted-foreground">
+            SUSEP: {opportunity.susepCode}
+          </div>
         </div>
       );
     },
@@ -45,7 +50,7 @@ const columns: ColumnDef<DataTableFeatures, OpportunityRow>[] = [
     cell: ({ row }) => {
       const opportunity = row.original;
       return (
-        <div className="space-y-0.5">
+        <div className="space-y-1 text-xs leading-4 whitespace-normal wrap-break-word">
           <div className="font-medium">{opportunity.product}</div>
           <div className="text-muted-foreground">
             {present(opportunity.productSubcategory)}
@@ -58,7 +63,9 @@ const columns: ColumnDef<DataTableFeatures, OpportunityRow>[] = [
     accessorKey: "propensity",
     header: () => <span className="block text-center">Propensão</span>,
     cell: ({ row }) => (
-      <div className="text-center">{present(row.original.propensity)}</div>
+      <div className="text-center whitespace-normal wrap-break-word">
+        {present(row.original.propensity)}
+      </div>
     ),
   },
   {
@@ -87,8 +94,10 @@ const columns: ColumnDef<DataTableFeatures, OpportunityRow>[] = [
     cell: ({ row }) => {
       const opportunity = row.original;
       return (
-        <div className="space-y-0.5 text-center">
-          <div>{present(opportunity.salespersonName)}</div>
+        <div className="space-y-1 text-center text-xs leading-4">
+          <div className="whitespace-normal wrap-break-word font-medium">
+            {present(opportunity.salespersonName)}
+          </div>
           <div className="text-muted-foreground">
             {opportunity.assignedAt
               ? `Atribuído: ${formatDateTime(opportunity.assignedAt)}`
@@ -121,9 +130,21 @@ export default function ClientOpportunitiesTable({
         getRowId={(opportunity) => opportunity.id}
         pagination={pagination.totalPages > 1 ? pagination : undefined}
         emptyMessage="Nenhuma oportunidade vinculada a este cliente."
+        tableClassName="table-fixed min-w-[1120px] [&_th]:px-3 [&_tbody_td]:px-3 [&_tbody_td]:py-2"
+        colGroup={
+          <colgroup>
+            <col />
+            <col className="w-48" />
+            <col className="w-28" />
+            <col className="w-28" />
+            <col className="w-32" />
+            <col className="w-48" />
+            <col className="w-36" />
+          </colgroup>
+        }
         headerContent={
-          <div className="flex items-center justify-between gap-2 px-4 py-3">
-            <h2 className="flex items-center gap-2 text-sm font-medium">
+          <div className="flex min-h-13 items-center justify-between gap-2 px-5 py-3">
+            <h2 className="flex items-center gap-2 text-sm font-semibold">
               <LayersIcon className="size-4 text-muted-foreground" />
               Oportunidades
             </h2>

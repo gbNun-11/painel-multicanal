@@ -16,8 +16,10 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { clientAssetsTable, clientRelatedPeopleTable } from "./assets";
+import { enterpriseInsurersTable } from "./enterprise-insurers";
 import { opportunitiesTable } from "./opportunities";
 import { insuranceQuotesTable } from "./quotes";
+import { susepsTable } from "./suseps";
 import { usersTable } from "./users";
 
 export const proposalsTable = pgTable(
@@ -31,6 +33,9 @@ export const proposalsTable = pgTable(
       }),
     clientId: uuid("client_id").notNull(),
     quoteId: uuid("quote_id"),
+    // A contratação pode ocorrer por outra seguradora que não a origem do lead.
+    contractedEnterpriseInsurerId: uuid("contracted_enterprise_insurer_id"),
+    contractedSusepId: uuid("contracted_susep_id"),
     proposalNumber: text("proposal_number"),
     quoteNumber: text("quote_number"),
     planName: text("plan_name"),
@@ -52,6 +57,8 @@ export const proposalsTable = pgTable(
     }),
     insuredPaymentMethod: text("insured_payment_method"),
     insuredPaymentInstallments: integer("insured_payment_installments"),
+    goalfyCommercialCardId: uuid("goalfy_commercial_card_id"),
+    goalfyAdministrativeCardId: uuid("goalfy_administrative_card_id"),
     sourceSystem: text("source_system"),
     sourceExternalId: text("source_external_id"),
     recordedByUserId: uuid("recorded_by_user_id").references(
@@ -70,6 +77,24 @@ export const proposalsTable = pgTable(
     index("proposals_quote_idx").on(t.quoteId),
     index("proposals_number_idx").on(t.proposalNumber),
     index("proposals_status_idx").on(t.status),
+
+    index("proposals_contracted_insurer_idx").on(t.contractedEnterpriseInsurerId),
+    index("proposals_contracted_susep_idx").on(t.contractedSusepId),
+
+    foreignKey({
+      name: "proposals_contracted_insurer_fk",
+      columns: [t.contractedEnterpriseInsurerId],
+      foreignColumns: [enterpriseInsurersTable.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "proposals_contracted_susep_fk",
+      columns: [t.contractedSusepId, t.contractedEnterpriseInsurerId],
+      foreignColumns: [susepsTable.id, susepsTable.enterpriseInsurerId],
+    }).onDelete("restrict"),
+    check(
+      "proposals_contracted_pair_check",
+      sql`(${t.contractedEnterpriseInsurerId} IS NULL AND ${t.contractedSusepId} IS NULL) OR (${t.contractedEnterpriseInsurerId} IS NOT NULL AND ${t.contractedSusepId} IS NOT NULL)`,
+    ),
 
     unique("proposals_id_client_id_uniq").on(t.id, t.clientId),
 

@@ -1,7 +1,7 @@
 "use server";
 
-import { getClientTabularAssets } from "@/src/data/clients/get-client-tabular-assets";
 import type { TabularAssetGroup } from "@/src/constants/client-asset-groups";
+import { getClientTabularAssets } from "@/src/data/clients/get-client-tabular-assets";
 
 export async function loadClientTabularAssets(
   clientId: string,

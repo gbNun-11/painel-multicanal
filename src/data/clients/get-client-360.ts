@@ -44,6 +44,7 @@ export const getClient360 = async ({
       phone: clientsTable.phone,
       email: clientsTable.email,
       birthDate: clientsTable.birthDate,
+      birthCountry: clientsTable.birthCountry,
       sex: clientsTable.sex,
       profession: clientsTable.profession,
       monthlyIncomeRange: clientsTable.monthlyIncomeRange,
